@@ -259,6 +259,31 @@ const GEMINI_ASSIGNMENT_SCHEMA = {
   },
 };
 
+export function isAbortError(err: unknown): boolean {
+  return err instanceof DOMException && err.name === 'AbortError';
+}
+
+function linkAbortSignals(externalSignal?: AbortSignal): {
+  signal: AbortSignal;
+  cleanup: () => void;
+} {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 45000);
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal?.aborted) {
+    controller.abort();
+  } else {
+    externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
+  }
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      clearTimeout(timeout);
+      externalSignal?.removeEventListener('abort', onExternalAbort);
+    },
+  };
+}
+
 async function callGemini(
   apiKey: string,
   model: string,
@@ -266,9 +291,12 @@ async function callGemini(
   userText: string,
   images: string[],
   responseSchema: unknown,
+  externalSignal?: AbortSignal,
 ): Promise<string> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 45000);
+  if (externalSignal?.aborted) {
+    throw new DOMException('Processing was cancelled.', 'AbortError');
+  }
+  const { signal, cleanup } = linkAbortSignals(externalSignal);
 
   const parts: Array<Record<string, unknown>> = [{ text: userText }];
   for (const img of images) {
@@ -289,7 +317,7 @@ async function callGemini(
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      signal: controller.signal,
+      signal,
       body: JSON.stringify({
         systemInstruction: {
           parts: [{ text: systemPrompt }],
@@ -334,12 +362,15 @@ async function callGemini(
     }
     return text;
   } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
+    if (externalSignal?.aborted) {
+      throw new DOMException('Processing was cancelled.', 'AbortError');
+    }
+    if (isAbortError(err)) {
       throw new Error('AI request timed out after 45 seconds. Please try again.');
     }
     throw err;
   } finally {
-    clearTimeout(timeout);
+    cleanup();
   }
 }
 
@@ -351,9 +382,12 @@ async function callOpenAI(
   images: string[],
   schemaName: string,
   schema: unknown,
+  externalSignal?: AbortSignal,
 ): Promise<string> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 45000);
+  if (externalSignal?.aborted) {
+    throw new DOMException('Processing was cancelled.', 'AbortError');
+  }
+  const { signal, cleanup } = linkAbortSignals(externalSignal);
 
   const userContent: Array<Record<string, unknown>> = [
     { type: 'text', text: userText },
@@ -370,7 +404,7 @@ async function callOpenAI(
         'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey}`,
       },
-      signal: controller.signal,
+      signal,
       body: JSON.stringify({
         model,
         temperature: 0.2,
@@ -412,12 +446,15 @@ async function callOpenAI(
     }
     return text;
   } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
+    if (externalSignal?.aborted) {
+      throw new DOMException('Processing was cancelled.', 'AbortError');
+    }
+    if (isAbortError(err)) {
       throw new Error('AI request timed out after 45 seconds. Please try again.');
     }
     throw err;
   } finally {
-    clearTimeout(timeout);
+    cleanup();
   }
 }
 
@@ -443,7 +480,11 @@ function getActiveCredentials(settings: UserSettings): {
 export async function analyzeAssignmentWithAI(
   input: AnalyzeAssignmentInput,
   settings: UserSettings,
+  signal?: AbortSignal,
 ): Promise<AIAssignmentOutput> {
+  if (signal?.aborted) {
+    throw new DOMException('Processing was cancelled.', 'AbortError');
+  }
   const { provider, apiKey, model } = getActiveCredentials(settings);
   const images = input.images ?? [];
   const textSnippet = input.text?.trim() ?? '';
@@ -475,6 +516,7 @@ export async function analyzeAssignmentWithAI(
           userText,
           images,
           GEMINI_ASSIGNMENT_SCHEMA,
+          signal,
         )
       : await callOpenAI(
           apiKey,
@@ -484,6 +526,7 @@ export async function analyzeAssignmentWithAI(
           images,
           'assignment_breakdown',
           ASSIGNMENT_JSON_SCHEMA,
+          signal,
         );
 
   let parsed: unknown;

@@ -26,7 +26,11 @@ import type {
   PendingIngestion,
   UserSettings,
 } from '../types';
-import { analyzeAssignmentWithAI, breakDownSubtaskWithAI } from '../utils/aiClient';
+import {
+  analyzeAssignmentWithAI,
+  breakDownSubtaskWithAI,
+  isAbortError,
+} from '../utils/aiClient';
 import { sortAssignmentsByDeadline } from '../utils/dateUtils';
 import { extractPdfContent, fetchPdfArrayBuffer } from '../utils/pdfParser';
 import {
@@ -58,6 +62,26 @@ export const SidePanelApp: React.FC = () => {
   const processedIdsRef = useRef<Set<string>>(new Set());
   const settingsRef = useRef<UserSettings>(settings);
   settingsRef.current = settings;
+  const analysisAbortRef = useRef<AbortController | null>(null);
+  const analysisRunIdRef = useRef(0);
+
+  const beginAnalysisRun = useCallback(() => {
+    analysisAbortRef.current?.abort();
+    analysisRunIdRef.current += 1;
+    const controller = new AbortController();
+    analysisAbortRef.current = controller;
+    return { runId: analysisRunIdRef.current, controller };
+  }, []);
+
+  const handleCancelAnalysis = useCallback(() => {
+    analysisAbortRef.current?.abort();
+    analysisAbortRef.current = null;
+    analysisRunIdRef.current += 1;
+    setIsAnalyzing(false);
+    setAnalysisStage('');
+    setPreviewImageUrl(null);
+    setErrorMsg(null);
+  }, []);
 
   useTheme(settings.theme);
 
@@ -87,14 +111,23 @@ export const SidePanelApp: React.FC = () => {
   }, []);
 
   const runAnalysisFromPdfBuffer = useCallback(
-    async (buffer: ArrayBuffer, sourceLabel: string) => {
+    async (
+      buffer: ArrayBuffer,
+      sourceLabel: string,
+      existingRun?: { runId: number; controller: AbortController },
+    ) => {
+      const { runId, controller } = existingRun ?? beginAnalysisRun();
       setErrorMsg(null);
       setIsAnalyzing(true);
       setPreviewImageUrl(null);
       setAnalysisStage('Extracting text and structure from PDF...');
 
       try {
-        const extracted = await extractPdfContent(buffer);
+        const extracted = await extractPdfContent(buffer, {
+          signal: controller.signal,
+        });
+        if (runId !== analysisRunIdRef.current) return;
+
         setAnalysisStage(
           extracted.usedOcrFallback
             ? `Rendered ${extracted.renderedPages.length} scanned page(s) — analyzing with AI...`
@@ -108,7 +141,9 @@ export const SidePanelApp: React.FC = () => {
             sourceLabel,
           },
           settingsRef.current,
+          controller.signal,
         );
+        if (runId !== analysisRunIdRef.current) return;
 
         const nowIso = new Date().toISOString();
         const created: Assignment = {
@@ -121,19 +156,24 @@ export const SidePanelApp: React.FC = () => {
         };
 
         const nextList = await upsertAssignment(created);
+        if (runId !== analysisRunIdRef.current) return;
         setAssignments(nextList);
         setSelectedId(created.id);
         setShowPdfDropzone(false);
       } catch (err) {
+        if (isAbortError(err) || runId !== analysisRunIdRef.current) return;
         setErrorMsg(
           err instanceof Error ? err.message : 'Failed to parse and analyze PDF.',
         );
       } finally {
-        setIsAnalyzing(false);
-        setAnalysisStage('');
+        if (runId === analysisRunIdRef.current) {
+          analysisAbortRef.current = null;
+          setIsAnalyzing(false);
+          setAnalysisStage('');
+        }
       }
     },
-    [],
+    [beginAnalysisRun],
   );
 
   const handlePendingIngestion = useCallback(
@@ -150,16 +190,24 @@ export const SidePanelApp: React.FC = () => {
       }
 
       if (ingestion.kind === 'pdf-tab') {
+        const run = beginAnalysisRun();
         setErrorMsg(null);
         setIsAnalyzing(true);
         setAnalysisStage('Downloading active PDF tab...');
         try {
-          const buffer = await fetchPdfArrayBuffer(ingestion.pdfUrl);
+          const buffer = await fetchPdfArrayBuffer(
+            ingestion.pdfUrl,
+            run.controller.signal,
+          );
+          if (run.runId !== analysisRunIdRef.current) return;
           await runAnalysisFromPdfBuffer(
             buffer,
             ingestion.sourceTitle || ingestion.pdfUrl,
+            run,
           );
         } catch (err) {
+          if (isAbortError(err) || run.runId !== analysisRunIdRef.current) return;
+          analysisAbortRef.current = null;
           setIsAnalyzing(false);
           setAnalysisStage('');
           setErrorMsg(
@@ -170,6 +218,7 @@ export const SidePanelApp: React.FC = () => {
       }
 
       if (ingestion.kind === 'image') {
+        const { runId, controller } = beginAnalysisRun();
         setErrorMsg(null);
         setShowPdfDropzone(false);
         setIsAnalyzing(true);
@@ -183,7 +232,9 @@ export const SidePanelApp: React.FC = () => {
               sourceLabel: ingestion.sourceTitle || ingestion.sourceUrl,
             },
             settingsRef.current,
+            controller.signal,
           );
+          if (runId !== analysisRunIdRef.current) return;
 
           const nowIso = new Date().toISOString();
           const created: Assignment = {
@@ -196,22 +247,27 @@ export const SidePanelApp: React.FC = () => {
           };
 
           const nextList = await upsertAssignment(created);
+          if (runId !== analysisRunIdRef.current) return;
           setAssignments(nextList);
           setSelectedId(created.id);
         } catch (err) {
+          if (isAbortError(err) || runId !== analysisRunIdRef.current) return;
           setErrorMsg(
             err instanceof Error
               ? err.message
               : 'AI failed to analyze the captured image.',
           );
         } finally {
-          setIsAnalyzing(false);
-          setAnalysisStage('');
-          setPreviewImageUrl(null);
+          if (runId === analysisRunIdRef.current) {
+            analysisAbortRef.current = null;
+            setIsAnalyzing(false);
+            setAnalysisStage('');
+            setPreviewImageUrl(null);
+          }
         }
       }
     },
-    [runAnalysisFromPdfBuffer],
+    [beginAnalysisRun, runAnalysisFromPdfBuffer],
   );
 
   useEffect(() => {
@@ -439,7 +495,7 @@ export const SidePanelApp: React.FC = () => {
             type="button"
             disabled={isAnalyzing || activeTab?.isRestricted}
             onClick={() => void handleStartSnip()}
-            className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold shadow-sm transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-brand-400 hover:bg-brand-500 disabled:opacity-50 text-slate-950 text-xs font-bold shadow-sm transition-colors"
             title={
               activeTab?.isRestricted
                 ? 'Snipping unavailable on Chrome internal pages'
@@ -454,7 +510,7 @@ export const SidePanelApp: React.FC = () => {
             type="button"
             disabled={isAnalyzing || activeTab?.isRestricted}
             onClick={() => void handleCaptureTab()}
-            className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:border-indigo-400 dark:hover:border-indigo-500 disabled:opacity-50 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:border-brand-500 dark:hover:border-brand-400 disabled:opacity-50 text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors"
             title="Capture visible browser viewport"
           >
             <Camera className="w-3.5 h-3.5" />
@@ -470,8 +526,8 @@ export const SidePanelApp: React.FC = () => {
             }}
             className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl border text-xs font-medium transition-colors ${
               showPdfDropzone
-                ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
-                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:border-indigo-400 dark:hover:border-indigo-500 text-slate-700 dark:text-slate-200'
+                ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/35 text-brand-800 dark:text-brand-300'
+                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:border-brand-500 dark:hover:border-brand-400 text-slate-700 dark:text-slate-200'
             }`}
           >
             <FileUp className="w-3.5 h-3.5" />
@@ -503,14 +559,14 @@ export const SidePanelApp: React.FC = () => {
 
         {/* Active PDF Tab Detection Banner */}
         {activeTab?.isPdf && !isAnalyzing && (
-          <div className="rounded-xl border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/80 dark:bg-indigo-950/40 p-3 flex items-center justify-between gap-2.5">
+          <div className="rounded-xl border border-brand-300 dark:border-brand-400/35 bg-brand-50 dark:bg-brand-900/35 p-3 flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2 min-w-0">
-              <FileText className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <FileText className="w-4 h-4 text-brand-700 dark:text-brand-400 shrink-0" />
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-indigo-950 dark:text-indigo-200">
+                <p className="text-xs font-semibold text-slate-950 dark:text-brand-100">
                   PDF open in active tab
                 </p>
-                <p className="text-[11px] text-indigo-700/80 dark:text-indigo-300/80 truncate">
+                <p className="text-[11px] text-brand-800 dark:text-brand-300 truncate">
                   {activeTab.title}
                 </p>
               </div>
@@ -518,7 +574,7 @@ export const SidePanelApp: React.FC = () => {
             <button
               type="button"
               onClick={() => void handleParseActivePdf()}
-              className="shrink-0 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold shadow-sm transition-colors"
+              className="shrink-0 px-3 py-1.5 rounded-lg bg-brand-400 hover:bg-brand-500 text-slate-950 text-[11px] font-bold shadow-sm transition-colors"
             >
               Parse Current PDF
             </button>
@@ -556,6 +612,7 @@ export const SidePanelApp: React.FC = () => {
           <LoadingSkeleton
             stageLabel={analysisStage}
             previewImageUrl={previewImageUrl}
+            onCancel={handleCancelAnalysis}
           />
         )}
 
@@ -592,7 +649,7 @@ export const SidePanelApp: React.FC = () => {
 
             {sortedAssignments.length === 0 && !isAnalyzing && !showPdfDropzone ? (
               <div className="rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/40 p-6 text-center space-y-3">
-                <div className="mx-auto w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+                <div className="mx-auto w-11 h-11 rounded-2xl bg-brand-100 dark:bg-brand-900/40 flex items-center justify-center text-brand-700 dark:text-brand-400">
                   <Sparkles className="w-5 h-5" />
                 </div>
                 <div className="space-y-1">
@@ -608,7 +665,7 @@ export const SidePanelApp: React.FC = () => {
                     type="button"
                     disabled={activeTab?.isRestricted}
                     onClick={() => void handleStartSnip()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-400 hover:bg-brand-500 disabled:opacity-50 text-slate-950 text-xs font-bold"
                   >
                     <Crop className="w-3.5 h-3.5" />
                     Snip Prompt

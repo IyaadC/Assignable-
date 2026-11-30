@@ -21,17 +21,33 @@ export interface ExtractedPdfResult {
   usedOcrFallback: boolean;
 }
 
-export async function fetchPdfArrayBuffer(pdfUrl: string): Promise<ArrayBuffer> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 20000);
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw new DOMException('Processing was cancelled.', 'AbortError');
+  }
+}
+
+export async function fetchPdfArrayBuffer(
+  pdfUrl: string,
+  externalSignal?: AbortSignal,
+): Promise<ArrayBuffer> {
+  throwIfAborted(externalSignal);
+
+  const timeoutController = new AbortController();
+  const timeout = setTimeout(() => timeoutController.abort(), 20000);
+  const onExternalAbort = () => timeoutController.abort();
+  externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
 
   try {
-    const response = await fetch(pdfUrl, { signal: controller.signal });
+    const response = await fetch(pdfUrl, { signal: timeoutController.signal });
     if (!response.ok) {
       throw new Error(`Could not fetch PDF (HTTP ${response.status}).`);
     }
     return await response.arrayBuffer();
   } catch (err) {
+    if (externalSignal?.aborted) {
+      throw new DOMException('Processing was cancelled.', 'AbortError');
+    }
     if (err instanceof DOMException && err.name === 'AbortError') {
       throw new Error('Timed out while downloading the active PDF tab.');
     }
@@ -47,14 +63,16 @@ export async function fetchPdfArrayBuffer(pdfUrl: string): Promise<ArrayBuffer> 
     );
   } finally {
     clearTimeout(timeout);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
   }
 }
 
 export async function extractPdfContent(
   buffer: ArrayBuffer,
-  options: { maxTextPages?: number; maxImagePages?: number } = {},
+  options: { maxTextPages?: number; maxImagePages?: number; signal?: AbortSignal } = {},
 ): Promise<ExtractedPdfResult> {
   ensurePdfWorker();
+  throwIfAborted(options.signal);
 
   const maxTextPages = options.maxTextPages ?? 15;
   const maxImagePages = options.maxImagePages ?? 4;
@@ -74,6 +92,8 @@ export async function extractPdfContent(
     throw new Error('This file does not appear to be a valid, readable PDF.');
   }
 
+  throwIfAborted(options.signal);
+
   const totalPages = pdfDocument.numPages;
   if (totalPages === 0) {
     throw new Error('The PDF has zero pages.');
@@ -83,6 +103,7 @@ export async function extractPdfContent(
   const pageTexts: string[] = [];
 
   for (let pageNum = 1; pageNum <= pagesToRead; pageNum++) {
+    throwIfAborted(options.signal);
     const page = await pdfDocument.getPage(pageNum);
     const content = await page.getTextContent();
     const parts: string[] = [];
@@ -108,11 +129,11 @@ export async function extractPdfContent(
   const renderedPages: string[] = [];
   let usedOcrFallback = false;
 
-  // If little or no selectable text was extracted, render pages to canvas for multimodal vision AI
   if (combinedText.length < 80 && typeof document !== 'undefined') {
     usedOcrFallback = true;
     const renderCount = Math.min(totalPages, maxImagePages);
     for (let pageNum = 1; pageNum <= renderCount; pageNum++) {
+      throwIfAborted(options.signal);
       const page = await pdfDocument.getPage(pageNum);
       const viewport = page.getViewport({ scale: 1.5 });
       const canvas = document.createElement('canvas');

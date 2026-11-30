@@ -98,7 +98,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onClick={() => setDraft({ ...draft, provider })}
                     className={`px-3 py-2.5 rounded-xl border text-left transition-all ${
                       selected
-                        ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 ring-1 ring-indigo-500/30'
+                        ? 'border-brand-600 dark:border-brand-400 bg-brand-50 dark:bg-brand-900/35 text-brand-800 dark:text-brand-300 ring-1 ring-brand-500/35'
                         : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-300'
                     }`}
                   >
@@ -131,7 +131,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   models: { ...draft.models, [draft.provider]: e.target.value },
                 })
               }
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
             >
               {PROVIDER_MODELS[draft.provider].map((m) => (
                 <option key={m.value} value={m.value}>
@@ -165,7 +165,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   draft.provider === 'gemini' ? 'AIzaSy...' : 'sk-proj-...'
                 }
                 autoComplete="off"
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-3 pr-10 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-3 pr-10 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
               <button
                 type="button"
@@ -196,7 +196,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onClick={() => setDraft({ ...draft, bufferMultiplier: opt.value })}
                     className={`p-2.5 rounded-xl border text-center transition-all ${
                       selected
-                        ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
+                        ? 'border-brand-600 dark:border-brand-400 bg-brand-50 dark:bg-brand-900/35 text-brand-800 dark:text-brand-300'
                         : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-300'
                     }`}
                   >
@@ -231,7 +231,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onClick={() => setDraft({ ...draft, theme: value })}
                     className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border text-xs font-medium transition-all ${
                       selected
-                        ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
+                        ? 'border-brand-600 dark:border-brand-400 bg-brand-50 dark:bg-brand-900/35 text-brand-800 dark:text-brand-300'
                         : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-300'
                     }`}
                   >
@@ -254,7 +254,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm disabled:opacity-60 transition-colors"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-brand-400 hover:bg-brand-500 text-slate-950 shadow-sm disabled:opacity-60 transition-colors"
             >
               <Check className="w-3.5 h-3.5" />
               {saving ? 'Saving...' : 'Save Settings'}

@@ -25,7 +25,7 @@ const BADGE_CLASSES = {
   urgent:
     'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/60',
   soon:
-    'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800/60',
+    'bg-brand-50 text-brand-800 border-brand-300 dark:bg-brand-900/40 dark:text-brand-300 dark:border-brand-500/40',
   normal:
     'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
   none:
@@ -65,7 +65,7 @@ export const AssignmentCard: React.FC<AssignmentCardProps> = ({
           onSelect(assignment.id);
         }
       }}
-      className="group relative rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-soft hover:border-indigo-300 dark:hover:border-indigo-700/80 hover:shadow-card transition-all cursor-pointer"
+      className="group relative rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-soft hover:border-brand-500 dark:hover:border-brand-400/70 hover:shadow-card transition-all cursor-pointer"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1 space-y-1">
@@ -83,7 +83,7 @@ export const AssignmentCard: React.FC<AssignmentCardProps> = ({
             </span>
           </div>
 
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug line-clamp-2 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug line-clamp-2 group-hover:text-brand-700 dark:group-hover:text-brand-400 transition-colors">
             {assignment.assignmentTitle}
           </h3>
         </div>
@@ -101,7 +101,7 @@ export const AssignmentCard: React.FC<AssignmentCardProps> = ({
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
-          <ChevronRight className="w-4 h-4 text-slate-300 dark:text-slate-600 group-hover:text-indigo-500 transition-colors" />
+          <ChevronRight className="w-4 h-4 text-slate-300 dark:text-slate-600 group-hover:text-brand-500 dark:group-hover:text-brand-400 transition-colors" />
         </div>
       </div>
 
@@ -123,7 +123,7 @@ export const AssignmentCard: React.FC<AssignmentCardProps> = ({
             className={`h-full rounded-full transition-all duration-300 ${
               progressPct === 100
                 ? 'bg-emerald-500'
-                : 'bg-indigo-600 dark:bg-indigo-500'
+                : 'bg-brand-500 dark:bg-brand-400'
             }`}
             style={{ width: `${progressPct}%` }}
           />

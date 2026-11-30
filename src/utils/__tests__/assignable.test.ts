@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Assignment } from '../../types';
-import { normalizeAssignmentOutput } from '../aiClient';
+import {
+  analyzeAssignmentWithAI,
+  isAbortError,
+  normalizeAssignmentOutput,
+} from '../aiClient';
+import { DEFAULT_SETTINGS } from '../storage';
 import {
   formatMinutes,
   getDeadlineBadge,
@@ -125,5 +130,26 @@ describe('aiClient normalization & buffer', () => {
     expect(applyBufferMinutes(40, 1.0)).toBe(40);
     expect(applyBufferMinutes(40, 1.25)).toBe(50);
     expect(applyBufferMinutes(40, 1.5)).toBe(60);
+  });
+
+  it('aborts AI analysis immediately when cancelled via AbortSignal', async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    let caught: unknown;
+    try {
+      await analyzeAssignmentWithAI(
+        { text: 'Write a 2-page paper' },
+        {
+          ...DEFAULT_SETTINGS,
+          apiKeys: { gemini: 'test-key', openai: '' },
+        },
+        controller.signal,
+      );
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(isAbortError(caught)).toBe(true);
   });
 });

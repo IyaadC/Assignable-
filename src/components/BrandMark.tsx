@@ -12,27 +12,32 @@ export const BrandMark: React.FC<BrandMarkProps> = ({ className = 'w-7 h-7' }) =
     className={className}
     aria-hidden="true"
   >
-    <rect width="32" height="32" rx="8" fill="url(#assignable-grad)" />
+    <rect width="32" height="32" rx="8" fill="#090D16" />
+    <rect
+      x="0.75"
+      y="0.75"
+      width="30.5"
+      height="30.5"
+      rx="7.25"
+      stroke="#39FF14"
+      strokeOpacity="0.65"
+      strokeWidth="1.5"
+    />
+    {/* Crisp uppercase A */}
     <path
-      d="M9.5 16.5L13.75 20.75L22.5 11.5"
-      stroke="white"
-      strokeWidth="2.6"
+      d="M7.5 24.5L14.5 7.5H17.5L24.5 24.5"
+      stroke="#FFFFFF"
+      strokeWidth="2.8"
       strokeLinecap="round"
       strokeLinejoin="round"
     />
-    <circle cx="23.5" cy="9.5" r="2.2" fill="#C7D2FE" />
-    <defs>
-      <linearGradient
-        id="assignable-grad"
-        x1="0"
-        y1="0"
-        x2="32"
-        y2="32"
-        gradientUnits="userSpaceOnUse"
-      >
-        <stop stopColor="#4F46E5" />
-        <stop offset="1" stopColor="#7C3AED" />
-      </linearGradient>
-    </defs>
+    {/* Checkmark tick forming the crossbar and sweeping up-right */}
+    <path
+      d="M9.5 18.2L14.2 22.2L24.8 10.2"
+      stroke="#39FF14"
+      strokeWidth="2.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
   </svg>
 );

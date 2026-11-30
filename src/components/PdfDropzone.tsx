@@ -36,7 +36,7 @@ export const PdfDropzone: React.FC<PdfDropzoneProps> = ({
     <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-soft space-y-3">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <FileText className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+          <FileText className="w-4 h-4 text-brand-600 dark:text-brand-400" />
           <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
             Upload Assignment PDF
           </h3>
@@ -76,11 +76,11 @@ export const PdfDropzone: React.FC<PdfDropzoneProps> = ({
         }}
         className={`flex flex-col items-center justify-center text-center rounded-xl border-2 border-dashed px-4 py-6 cursor-pointer transition-colors ${
           isDragOver
-            ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40'
-            : 'border-slate-200 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500/70 bg-slate-50/60 dark:bg-slate-950/50'
+            ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/30'
+            : 'border-slate-200 dark:border-slate-700 hover:border-brand-500 dark:hover:border-brand-400/70 bg-slate-50/60 dark:bg-slate-950/50'
         } ${disabled ? 'opacity-60 pointer-events-none' : ''}`}
       >
-        <div className="w-10 h-10 rounded-full bg-indigo-50 dark:bg-indigo-950/70 flex items-center justify-center text-indigo-600 dark:text-indigo-400 mb-2">
+        <div className="w-10 h-10 rounded-full bg-brand-100 dark:bg-brand-900/40 flex items-center justify-center text-brand-700 dark:text-brand-400 mb-2">
           <FileUp className="w-5 h-5" />
         </div>
         <p className="text-sm font-medium text-slate-800 dark:text-slate-200">

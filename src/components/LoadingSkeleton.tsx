@@ -1,29 +1,45 @@
 import React from 'react';
-import { Sparkles } from 'lucide-react';
+import { Sparkles, X } from 'lucide-react';
 
 interface LoadingSkeletonProps {
   stageLabel: string;
   previewImageUrl?: string | null;
+  onCancel?: () => void;
 }
 
 export const LoadingSkeleton: React.FC<LoadingSkeletonProps> = ({
   stageLabel,
   previewImageUrl,
+  onCancel,
 }) => {
   return (
-    <div className="rounded-xl border border-indigo-200/70 dark:border-indigo-500/25 bg-white dark:bg-slate-900 p-4 shadow-card space-y-4">
-      <div className="flex items-center gap-3">
-        <div className="w-9 h-9 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
-          <Sparkles className="w-5 h-5 animate-pulse" />
+    <div className="rounded-xl border border-brand-500/40 dark:border-brand-400/35 bg-white dark:bg-slate-900 p-4 shadow-card space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0 flex-1">
+          <div className="w-9 h-9 rounded-lg bg-brand-100 dark:bg-brand-900/40 flex items-center justify-center text-brand-700 dark:text-brand-400 shrink-0">
+            <Sparkles className="w-5 h-5 animate-pulse" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              Analyzing Assignment
+            </p>
+            <p className="text-xs text-brand-700 dark:text-brand-400 truncate">
+              {stageLabel}
+            </p>
+          </div>
         </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-            Analyzing Assignment
-          </p>
-          <p className="text-xs text-indigo-600 dark:text-indigo-400 truncate">
-            {stageLabel}
-          </p>
-        </div>
+
+        {onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 dark:border-rose-800/60 bg-rose-50/80 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 text-rose-700 dark:text-rose-300 text-xs font-semibold transition-colors"
+            title="Cancel image or PDF processing"
+          >
+            <X className="w-3.5 h-3.5" />
+            Cancel
+          </button>
+        )}
       </div>
 
       {previewImageUrl && (

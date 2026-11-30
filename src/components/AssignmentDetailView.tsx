@@ -188,7 +188,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-brand-700 dark:hover:text-brand-400 transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           All Assignments
@@ -198,12 +198,12 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
           <button
             type="button"
             onClick={handleCopyMarkdown}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:border-indigo-400 dark:hover:border-indigo-500 transition-colors"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:border-brand-500 dark:hover:border-brand-400 transition-colors"
             title="Copy checklist as Markdown for Notion or Obsidian"
           >
             {copiedMarkdown ? (
               <>
-                <Check className="w-3.5 h-3.5 text-emerald-500" />
+                <Check className="w-3.5 h-3.5 text-brand-600 dark:text-brand-400" />
                 Copied!
               </>
             ) : (
@@ -217,7 +217,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
           <button
             type="button"
             onClick={handleDownloadIcs}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-[11px] font-semibold text-white shadow-sm transition-colors"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-brand-400 hover:bg-brand-500 text-[11px] font-bold text-slate-950 shadow-sm transition-colors"
             title="Download .ics calendar file with deadline and study blocks"
           >
             <CalendarPlus className="w-3.5 h-3.5" />
@@ -239,7 +239,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
             }
             placeholder="Course or subject (optional)"
             aria-label="Course or subject"
-            className="w-full bg-transparent text-[11px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 placeholder:text-slate-400 focus:outline-none"
+            className="w-full bg-transparent text-[11px] font-semibold uppercase tracking-wider text-brand-700 dark:text-brand-400 placeholder:text-slate-400 focus:outline-none"
           />
 
           <input
@@ -251,7 +251,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
               })
             }
             aria-label="Assignment title"
-            className="w-full bg-transparent text-base font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 rounded-md px-1 -mx-1"
+            className="w-full bg-transparent text-base font-bold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500/40 rounded-md px-1 -mx-1"
           />
         </div>
 
@@ -265,7 +265,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
               <Calendar className="w-3.5 h-3.5 text-slate-400" />
               Deadline
             </label>
-            <span className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
+            <span className="text-[11px] font-semibold text-brand-700 dark:text-brand-400">
               {badge.label}
             </span>
           </div>
@@ -284,7 +284,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                 },
               });
             }}
-            className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500"
           />
 
           {!assignment.deadline.isoDate && (
@@ -299,7 +299,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
       </div>
 
       {/* Summary & Time Progress Banner */}
-      <div className="rounded-xl border border-indigo-200/70 dark:border-indigo-500/25 bg-gradient-to-br from-indigo-50/80 via-white to-violet-50/50 dark:from-indigo-950/40 dark:via-slate-900 dark:to-violet-950/20 p-4 space-y-3">
+      <div className="rounded-xl border border-brand-500/35 dark:border-brand-400/25 bg-gradient-to-br from-brand-50/90 via-white to-emerald-50/60 dark:from-brand-900/30 dark:via-slate-900 dark:to-emerald-950/20 p-4 space-y-3">
         {assignment.summary && (
           <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-300">
             {assignment.summary}
@@ -307,15 +307,15 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
         )}
 
         <div className="grid grid-cols-3 gap-2 pt-1">
-          <div className="rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200/70 dark:border-slate-800 px-2.5 py-2">
+          <div className="rounded-lg bg-white/85 dark:bg-slate-900/80 border border-slate-200/70 dark:border-slate-800 px-2.5 py-2">
             <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
               Remaining
             </div>
-            <div className="text-sm font-bold text-indigo-600 dark:text-indigo-400">
+            <div className="text-sm font-bold text-brand-700 dark:text-brand-400">
               {formatMinutes(remainingBufferedMinutes)}
             </div>
           </div>
-          <div className="rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200/70 dark:border-slate-800 px-2.5 py-2">
+          <div className="rounded-lg bg-white/85 dark:bg-slate-900/80 border border-slate-200/70 dark:border-slate-800 px-2.5 py-2">
             <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
               Completed
             </div>
@@ -323,7 +323,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
               {formatMinutes(completedBufferedMinutes)}
             </div>
           </div>
-          <div className="rounded-lg bg-white/80 dark:bg-slate-900/80 border border-slate-200/70 dark:border-slate-800 px-2.5 py-2">
+          <div className="rounded-lg bg-white/85 dark:bg-slate-900/80 border border-slate-200/70 dark:border-slate-800 px-2.5 py-2">
             <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
               Total {bufferMultiplier !== 1 ? `(${bufferMultiplier}x)` : ''}
             </div>
@@ -342,7 +342,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
           </div>
           <div className="h-2 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
             <div
-              className="h-full rounded-full bg-indigo-600 dark:bg-indigo-500 transition-all duration-300"
+              className="h-full rounded-full bg-brand-500 dark:bg-brand-400 transition-all duration-300"
               style={{ width: `${progressPct}%` }}
             />
           </div>
@@ -358,7 +358,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
           <button
             type="button"
             onClick={() => setAddingSubtask((v) => !v)}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 dark:text-brand-400 hover:underline"
           >
             <Plus className="w-3.5 h-3.5" />
             Add Subtask
@@ -368,7 +368,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
         {addingSubtask && (
           <form
             onSubmit={handleAddSubtask}
-            className="rounded-xl border border-indigo-200 dark:border-indigo-800/60 bg-white dark:bg-slate-900 p-3 space-y-2.5 shadow-soft"
+            className="rounded-xl border border-brand-500/40 dark:border-brand-400/35 bg-white dark:bg-slate-900 p-3 space-y-2.5 shadow-soft"
           >
             <input
               type="text"
@@ -377,14 +377,14 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
               placeholder="Action-oriented step title..."
               autoFocus
               required
-              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
             <input
               type="text"
               value={newDesc}
               onChange={(e) => setNewDesc(e.target.value)}
               placeholder="Optional hint or deliverable note..."
-              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
             />
             <div className="flex items-center gap-2">
               <div className="flex items-center gap-1">
@@ -417,7 +417,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
               </button>
               <button
                 type="submit"
-                className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-xs font-semibold text-white"
+                className="px-3 py-1 rounded-lg bg-brand-400 hover:bg-brand-500 text-xs font-bold text-slate-950"
               >
                 Add
               </button>
@@ -432,6 +432,15 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
               bufferMultiplier,
             );
             const isBreaking = breakingSubtaskId === task.id;
+            const isOddRow = idx % 2 === 1;
+
+            const rowToneClasses = task.completed
+              ? isOddRow
+                ? 'border-slate-200/80 dark:border-slate-800/80 bg-slate-100/80 dark:bg-slate-800/45 opacity-75'
+                : 'border-slate-200/70 dark:border-slate-800/70 bg-slate-50/80 dark:bg-slate-900/50 opacity-75'
+              : isOddRow
+                ? 'border-brand-500/25 dark:border-brand-400/20 bg-brand-50/75 dark:bg-emerald-950/30 shadow-soft'
+                : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-soft';
 
             return (
               <div
@@ -446,11 +455,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                   }
                 }}
                 onDragEnd={() => setDragIndex(null)}
-                className={`group rounded-xl border p-3 transition-all ${
-                  task.completed
-                    ? 'border-slate-200/70 dark:border-slate-800/70 bg-slate-50/80 dark:bg-slate-900/50 opacity-75'
-                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-soft'
-                }`}
+                className={`group rounded-xl border p-3 transition-all ${rowToneClasses}`}
               >
                 <div className="flex items-start gap-2.5">
                   <button
@@ -463,8 +468,8 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                     }
                     className={`mt-0.5 w-[18px] h-[18px] rounded-md border flex items-center justify-center shrink-0 transition-colors ${
                       task.completed
-                        ? 'bg-emerald-500 border-emerald-500 text-white'
-                        : 'border-slate-300 dark:border-slate-600 hover:border-indigo-500 bg-white dark:bg-slate-950'
+                        ? 'bg-brand-400 border-brand-500 text-slate-950'
+                        : 'border-slate-300 dark:border-slate-600 hover:border-brand-500 bg-white dark:bg-slate-950'
                     }`}
                   >
                     {task.completed && <Check className="w-3 h-3 stroke-[3]" />}
@@ -496,14 +501,14 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                               if (e.key === 'Escape') setEditingMinutesId(null);
                             }}
                             autoFocus
-                            className="w-14 rounded border border-indigo-400 bg-white dark:bg-slate-950 px-1.5 py-0.5 text-[11px] font-mono text-slate-900 dark:text-slate-100 focus:outline-none"
+                            className="w-14 rounded border border-brand-500 bg-white dark:bg-slate-950 px-1.5 py-0.5 text-[11px] font-mono text-slate-900 dark:text-slate-100 focus:outline-none"
                           />
                         ) : (
                           <button
                             type="button"
                             onClick={() => startEditMinutes(task)}
                             title="Click to edit base minutes"
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 text-[11px] font-medium text-slate-600 dark:text-slate-300 transition-colors"
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-brand-100 dark:hover:bg-brand-900/40 text-[11px] font-medium text-slate-600 dark:text-slate-300 transition-colors"
                           >
                             <Clock className="w-2.5 h-2.5" />
                             {formatMinutes(bufferedMins)}
@@ -534,7 +539,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                             type="button"
                             disabled={isBreaking}
                             onClick={() => void onBreakdownSubtask(task.id)}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50/70 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 disabled:opacity-50 transition-colors"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold text-brand-800 dark:text-brand-300 bg-brand-100/90 dark:bg-brand-900/45 hover:bg-brand-200 dark:hover:bg-brand-900/75 disabled:opacity-50 transition-colors"
                             title="Use AI to split this step into smaller tasks"
                           >
                             <Sparkles className={`w-2.5 h-2.5 ${isBreaking ? 'animate-spin' : ''}`} />

@@ -144,9 +144,9 @@ export const PopupApp: React.FC = () => {
         <button
           type="button"
           onClick={handleOpenSidePanel}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-400 dark:hover:border-indigo-500 text-xs font-medium transition-colors"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-brand-500 dark:hover:border-brand-400 text-xs font-medium transition-colors"
         >
-          <PanelRightOpen className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+          <PanelRightOpen className="w-3.5 h-3.5 text-brand-700 dark:text-brand-400" />
           Side Panel
         </button>
       </div>
@@ -156,20 +156,20 @@ export const PopupApp: React.FC = () => {
         <button
           type="button"
           onClick={() => void handleParseActivePdf()}
-          className="w-full flex items-center justify-between gap-2 rounded-xl border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/80 dark:bg-indigo-950/50 px-3 py-2.5 text-left hover:bg-indigo-100/70 dark:hover:bg-indigo-950/80 transition-colors"
+          className="w-full flex items-center justify-between gap-2 rounded-xl border border-brand-300 dark:border-brand-400/40 bg-brand-50 dark:bg-brand-900/35 px-3 py-2.5 text-left hover:bg-brand-100/80 dark:hover:bg-brand-900/55 transition-colors"
         >
           <div className="flex items-center gap-2 min-w-0">
-            <FileText className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+            <FileText className="w-4 h-4 text-brand-700 dark:text-brand-400 shrink-0" />
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-indigo-950 dark:text-indigo-100">
+              <div className="text-xs font-semibold text-slate-950 dark:text-brand-100">
                 Parse Current PDF
               </div>
-              <div className="text-[10px] text-indigo-700/80 dark:text-indigo-300/80 truncate">
+              <div className="text-[10px] text-brand-800 dark:text-brand-300 truncate">
                 {activeTab.title}
               </div>
             </div>
           </div>
-          <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+          <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-brand-700 dark:text-brand-400">
             Run
           </span>
         </button>
@@ -197,12 +197,12 @@ export const PopupApp: React.FC = () => {
           type="button"
           disabled={activeTab?.isRestricted}
           onClick={() => void handleSnipArea()}
-          className="flex flex-col items-start gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-45 text-white p-3 text-left shadow-sm transition-colors"
+          className="flex flex-col items-start gap-1.5 rounded-xl bg-brand-400 hover:bg-brand-500 disabled:opacity-45 text-slate-950 p-3 text-left shadow-sm transition-colors"
         >
           <Crop className="w-4 h-4" />
           <div>
-            <div className="text-xs font-semibold">Snip Area</div>
-            <div className="text-[10px] text-indigo-100/90">Drag to select</div>
+            <div className="text-xs font-bold">Snip Area</div>
+            <div className="text-[10px] text-slate-800 font-medium">Drag to select</div>
           </div>
         </button>
 
@@ -210,9 +210,9 @@ export const PopupApp: React.FC = () => {
           type="button"
           disabled={activeTab?.isRestricted}
           onClick={() => void handleFullPageCapture()}
-          className="flex flex-col items-start gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-400 dark:hover:border-indigo-500 disabled:opacity-45 p-3 text-left shadow-soft transition-colors"
+          className="flex flex-col items-start gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-brand-500 dark:hover:border-brand-400 disabled:opacity-45 p-3 text-left shadow-soft transition-colors"
         >
-          <Camera className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+          <Camera className="w-4 h-4 text-brand-700 dark:text-brand-400" />
           <div>
             <div className="text-xs font-semibold">Full Page Capture</div>
             <div className="text-[10px] text-slate-500 dark:text-slate-400">
@@ -224,9 +224,9 @@ export const PopupApp: React.FC = () => {
         <button
           type="button"
           onClick={() => void handleUploadPdf()}
-          className="flex flex-col items-start gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-400 dark:hover:border-indigo-500 p-3 text-left shadow-soft transition-colors"
+          className="flex flex-col items-start gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-brand-500 dark:hover:border-brand-400 p-3 text-left shadow-soft transition-colors"
         >
-          <FileUp className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+          <FileUp className="w-4 h-4 text-brand-700 dark:text-brand-400" />
           <div>
             <div className="text-xs font-semibold">Upload PDF</div>
             <div className="text-[10px] text-slate-500 dark:text-slate-400">
@@ -238,9 +238,9 @@ export const PopupApp: React.FC = () => {
         <button
           type="button"
           onClick={handleOpenSidePanel}
-          className="flex flex-col items-start gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-indigo-400 dark:hover:border-indigo-500 p-3 text-left shadow-soft transition-colors"
+          className="flex flex-col items-start gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-brand-500 dark:hover:border-brand-400 p-3 text-left shadow-soft transition-colors"
         >
-          <PanelRightOpen className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+          <PanelRightOpen className="w-4 h-4 text-brand-700 dark:text-brand-400" />
           <div>
             <div className="text-xs font-semibold">Open Side Panel</div>
             <div className="text-[10px] text-slate-500 dark:text-slate-400">
@@ -255,7 +255,7 @@ export const PopupApp: React.FC = () => {
         <button
           type="button"
           onClick={handleOpenSidePanel}
-          className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:border-indigo-300 dark:hover:border-indigo-700 transition-colors"
+          className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:border-brand-500 dark:hover:border-brand-400 transition-colors"
         >
           <div className="min-w-0">
             <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
@@ -265,7 +265,7 @@ export const PopupApp: React.FC = () => {
               {nextDue.assignmentTitle}
             </div>
           </div>
-          <span className="shrink-0 inline-flex items-center gap-1 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
+          <span className="shrink-0 inline-flex items-center gap-1 text-[10px] font-semibold text-brand-700 dark:text-brand-400">
             <Clock className="w-3 h-3" />
             {getDeadlineBadge(nextDue.deadline.isoDate).label}
           </span>

@@ -42,7 +42,7 @@ import type { ExtensionMessage, SnipRect } from '../types';
     .selection-box {
       position: fixed;
       display: none;
-      border: 2px solid #6366f1;
+      border: 2px solid #39ff14;
       border-radius: 4px;
       box-shadow: 0 0 0 99999px rgba(15, 23, 42, 0.52), 0 0 0 1px rgba(255, 255, 255, 0.4) inset;
       pointer-events: none;
@@ -93,8 +93,8 @@ import type { ExtensionMessage, SnipRect } from '../types';
       width: 8px;
       height: 8px;
       border-radius: 9999px;
-      background: #818cf8;
-      box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.25);
+      background: #39ff14;
+      box-shadow: 0 0 0 3px rgba(57, 255, 20, 0.28);
     }
 
     .kbd {
