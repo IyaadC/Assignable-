@@ -30,6 +30,7 @@ export interface AIAssignmentOutput {
   totalEstimatedMinutes: number;
   summary: string;
   subtasks: Subtask[];
+  modelUsed?: string;
 }
 
 export interface Assignment extends AIAssignmentOutput {
@@ -50,6 +51,7 @@ export interface UserSettings {
     gemini: string;
     openai: string;
   };
+  geminiAutoFallback: boolean;
   bufferMultiplier: BufferMultiplier;
   theme: ThemeMode;
 }

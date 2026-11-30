@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Assignment } from '../../types';
 import {
   analyzeAssignmentWithAI,
+  buildGeminiGenerationConfig,
+  GEMINI_DEFAULT_FALLBACK_MODELS,
   isAbortError,
   normalizeAssignmentOutput,
+  resolveGeminiModelChain,
 } from '../aiClient';
 import {
   buildIsoFromLocalParts,
@@ -285,5 +288,173 @@ describe('multi-browser manifest & runtime helpers', () => {
     expect(getRuntimeUrl('assets/pdf.worker.min.mjs')).toBe(
       '/assets/pdf.worker.min.mjs',
     );
+  });
+});
+
+describe('Gemini fallback chain', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const validGeminiResponse = (title = 'Fallback Assignment') =>
+    new Response(
+      JSON.stringify({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    assignmentTitle: title,
+                    courseOrSubject: 'CS 101',
+                    deadline: {
+                      rawText: 'Not specified',
+                      isoDate: null,
+                      confidence: 'low',
+                    },
+                    totalEstimatedMinutes: 30,
+                    summary: 'Complete the lab.',
+                    subtasks: [
+                      {
+                        id: 's1',
+                        title: 'Read prompt',
+                        description: 'Check requirements.',
+                        estimatedMinutes: 30,
+                        priority: 'high',
+                        completed: false,
+                      },
+                    ],
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+
+  it('builds ordered fallback chain and pins single model when disabled', () => {
+    expect(resolveGeminiModelChain('gemini-2.5-flash', true)).toEqual([
+      ...GEMINI_DEFAULT_FALLBACK_MODELS,
+    ]);
+    expect(
+      resolveGeminiModelChain('gemini-2.5-flash', true, [
+        'gemini-4-argon',
+        'gemini-4-hydrogen',
+      ]),
+    ).toEqual([
+      'gemini-2.5-flash',
+      'gemini-3.5-flash-lite',
+      'gemini-3.8-flash',
+      'gemini-4-argon',
+      'gemini-4-hydrogen',
+    ]);
+    expect(resolveGeminiModelChain('gemini-2.5-flash', false)).toEqual([
+      'gemini-2.5-flash',
+    ]);
+  });
+
+  it('omits thinkingBudget on newer Gemini 3/4 generationConfig', () => {
+    for (const m of [
+      'gemini-2.5-flash',
+      'gemini-3.5-flash-lite',
+      'gemini-3.8-flash',
+      'gemini-4-argon',
+      'gemini-4-hydrogen',
+    ]) {
+      const cfg = buildGeminiGenerationConfig(m, { type: 'OBJECT' });
+      expect('thinkingBudget' in cfg).toBe(false);
+      expect('thinkingConfig' in cfg).toBe(false);
+      expect(cfg.responseMimeType).toBe('application/json');
+    }
+  });
+
+  it('falls back from gemini-2.5-flash on HTTP 404 to gemini-3.5-flash-lite', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('Model not found', { status: 404 }))
+      .mockResolvedValueOnce(validGeminiResponse('Recovered on 3.5'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await analyzeAssignmentWithAI(
+      { text: 'Build a calculator app' },
+      {
+        ...DEFAULT_SETTINGS,
+        provider: 'gemini',
+        geminiAutoFallback: true,
+        apiKeys: { gemini: 'test-gemini-key', openai: '' },
+      },
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/models/gemini-2.5-flash:');
+    expect(String(fetchMock.mock.calls[1][0])).toContain(
+      '/models/gemini-3.5-flash-lite:',
+    );
+    expect(result.modelUsed).toBe('gemini-3.5-flash-lite');
+    expect(result.assignmentTitle).toBe('Recovered on 3.5');
+  });
+
+  it('falls back across HTTP 503 errors to gemini-3.8-flash', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('Overloaded', { status: 503 }))
+      .mockResolvedValueOnce(new Response('Overloaded', { status: 503 }))
+      .mockResolvedValueOnce(validGeminiResponse('Recovered on 3.8'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await analyzeAssignmentWithAI(
+      { text: 'Write an essay' },
+      {
+        ...DEFAULT_SETTINGS,
+        provider: 'gemini',
+        geminiAutoFallback: true,
+        apiKeys: { gemini: 'test-gemini-key', openai: '' },
+      },
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(String(fetchMock.mock.calls[2][0])).toContain('/models/gemini-3.8-flash:');
+    expect(result.modelUsed).toBe('gemini-3.8-flash');
+  });
+
+  it('does NOT retry fallback models on 401 or 429 errors', async () => {
+    const fetch401 = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('Unauthorized', { status: 401 }));
+    vi.stubGlobal('fetch', fetch401);
+
+    await expect(
+      analyzeAssignmentWithAI(
+        { text: 'Lab 1' },
+        {
+          ...DEFAULT_SETTINGS,
+          provider: 'gemini',
+          geminiAutoFallback: true,
+          apiKeys: { gemini: 'bad-key', openai: '' },
+        },
+      ),
+    ).rejects.toThrow(/Unauthorized Gemini API key/i);
+    expect(fetch401).toHaveBeenCalledTimes(1);
+
+    const fetch429 = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('Rate limit', { status: 429 }));
+    vi.stubGlobal('fetch', fetch429);
+
+    await expect(
+      analyzeAssignmentWithAI(
+        { text: 'Lab 1' },
+        {
+          ...DEFAULT_SETTINGS,
+          provider: 'gemini',
+          geminiAutoFallback: true,
+          apiKeys: { gemini: 'rate-limited-key', openai: '' },
+        },
+      ),
+    ).rejects.toThrow(/rate limit or quota exceeded/i);
+    expect(fetch429).toHaveBeenCalledTimes(1);
   });
 });

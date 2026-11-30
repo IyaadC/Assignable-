@@ -23,6 +23,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
     gemini: 'gemini-2.5-flash',
     openai: 'gpt-4o-mini',
   },
+  geminiAutoFallback: true,
   bufferMultiplier: 1.0,
   theme: 'system',
 };
@@ -99,6 +100,8 @@ export async function getSettings(): Promise<UserSettings> {
       gemini: stored.models?.gemini ?? DEFAULT_SETTINGS.models.gemini,
       openai: stored.models?.openai ?? DEFAULT_SETTINGS.models.openai,
     },
+    geminiAutoFallback:
+      stored.geminiAutoFallback ?? DEFAULT_SETTINGS.geminiAutoFallback,
     bufferMultiplier: stored.bufferMultiplier ?? DEFAULT_SETTINGS.bufferMultiplier,
     theme: stored.theme ?? DEFAULT_SETTINGS.theme,
   };

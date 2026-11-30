@@ -296,6 +296,13 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
           </p>
         )}
 
+        {assignment.modelUsed && (
+          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-brand-500/30 dark:border-brand-400/25 bg-white/80 dark:bg-slate-900/75 text-[10px] font-medium text-slate-600 dark:text-slate-300">
+            <Sparkles className="w-2.5 h-2.5 text-brand-700 dark:text-brand-400" />
+            <span>Model: {assignment.modelUsed}</span>
+          </div>
+        )}
+
         <div className="grid grid-cols-3 gap-2 pt-1">
           <div className="rounded-lg bg-white/85 dark:bg-slate-900/80 border border-slate-200/70 dark:border-slate-800 px-2.5 py-2">
             <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">

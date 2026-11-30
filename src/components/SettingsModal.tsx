@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Eye, EyeOff, KeyRound, Moon, Monitor, Sun, X, Check } from 'lucide-react';
 import type { AIProvider, BufferMultiplier, ThemeMode, UserSettings } from '../types';
+import { GEMINI_AVAILABLE_MODELS } from '../utils/aiClient';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -10,10 +11,7 @@ interface SettingsModalProps {
 }
 
 const PROVIDER_MODELS: Record<AIProvider, Array<{ value: string; label: string }>> = {
-  gemini: [
-    { value: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Fast & Multimodal)' },
-    { value: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (Deep Reasoning)' },
-  ],
+  gemini: GEMINI_AVAILABLE_MODELS,
   openai: [
     { value: 'gpt-4o-mini', label: 'GPT-4o Mini (Fast & Cost-Effective)' },
     { value: 'gpt-4o', label: 'GPT-4o (High Accuracy)' },
@@ -35,6 +33,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [draft, setDraft] = useState<UserSettings>(settings);
   const [showKey, setShowKey] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setDraft(settings);
+    }
+  }, [isOpen, settings]);
 
   if (!isOpen) return null;
 
@@ -139,6 +143,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </option>
               ))}
             </select>
+
+            {draft.provider === 'gemini' && (
+              <label className="mt-2 flex items-start gap-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draft.geminiAutoFallback}
+                  onChange={(e) =>
+                    setDraft({ ...draft, geminiAutoFallback: e.target.checked })
+                  }
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-700 accent-brand-500"
+                />
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    Auto-fallback to newer models if unavailable (404/503)
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                    Tries <code className="font-mono">gemini-2.5-flash</code> first, then steps up to{' '}
+                    <code className="font-mono">gemini-3.5-flash-lite</code> and{' '}
+                    <code className="font-mono">gemini-3.8-flash</code> if unavailable or overloaded.
+                  </p>
+                </div>
+              </label>
+            )}
           </div>
 
           {/* API Key */}

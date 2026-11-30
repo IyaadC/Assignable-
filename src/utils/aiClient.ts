@@ -10,7 +10,31 @@ export interface AnalyzeAssignmentInput {
   text?: string;
   images?: string[]; // data URLs (image/png or image/jpeg)
   sourceLabel?: string;
+  geminiFallbackModels?: string[];
 }
+
+export const GEMINI_DEFAULT_FALLBACK_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
+] as const;
+
+export const GEMINI_OPTIONAL_NEXT_GEN_MODELS = [
+  'gemini-4-argon',
+  'gemini-4-hydrogen',
+] as const;
+
+export const GEMINI_AVAILABLE_MODELS: Array<{ value: string; label: string }> = [
+  { value: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Fast & Multimodal)' },
+  { value: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (Deep Reasoning)' },
+  {
+    value: 'gemini-3.5-flash-lite',
+    label: 'Gemini 3.5 Flash Lite (Newer Fast Fallback)',
+  },
+  { value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Newer Multimodal)' },
+  { value: 'gemini-4-argon', label: 'Gemini 4 Argon (Next-Gen)' },
+  { value: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (Next-Gen)' },
+];
 
 const VALID_PRIORITIES = new Set<Priority>(['high', 'medium', 'low']);
 const VALID_CONFIDENCE = new Set<Confidence>(['high', 'medium', 'low']);
@@ -263,6 +287,69 @@ export function isAbortError(err: unknown): boolean {
   return err instanceof DOMException && err.name === 'AbortError';
 }
 
+export function resolveGeminiModelChain(
+  selectedModel: string,
+  autoFallback: boolean,
+  customFallbackModels?: string[],
+): string[] {
+  const primary = selectedModel.trim() || GEMINI_DEFAULT_FALLBACK_MODELS[0];
+  if (!autoFallback) {
+    return [primary];
+  }
+
+  const candidates = [
+    primary,
+    ...GEMINI_DEFAULT_FALLBACK_MODELS,
+    ...(customFallbackModels ?? []),
+  ];
+  const seen = new Set<string>();
+  const ordered: string[] = [];
+
+  for (const candidate of candidates) {
+    const clean = candidate.trim();
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      ordered.push(clean);
+    }
+  }
+  return ordered;
+}
+
+export function buildGeminiGenerationConfig(
+  model: string,
+  responseSchema: unknown,
+): Record<string, unknown> {
+  // Never send legacy thinkingBudget on Gemini 3.x / 4 models (causes HTTP 400).
+  // Both 2.5 and 3/4 models support temperature + structured JSON schema output cleanly.
+  const isNewerGen = /^gemini-(3|4)/i.test(model);
+  if (isNewerGen) {
+    return {
+      temperature: 0.2,
+      responseMimeType: 'application/json',
+      responseSchema,
+    };
+  }
+  return {
+    temperature: 0.2,
+    responseMimeType: 'application/json',
+    responseSchema,
+  };
+}
+
+class GeminiHttpError extends Error {
+  readonly status: number;
+  readonly retryable: boolean;
+  readonly model: string;
+
+  constructor(status: number, model: string, message: string) {
+    super(message);
+    this.name = 'GeminiHttpError';
+    this.status = status;
+    this.model = model;
+    this.retryable = status === 404 || status === 503;
+  }
+}
+
 function linkAbortSignals(externalSignal?: AbortSignal): {
   signal: AbortSignal;
   cleanup: () => void;
@@ -284,7 +371,7 @@ function linkAbortSignals(externalSignal?: AbortSignal): {
   };
 }
 
-async function callGemini(
+async function callGeminiSingle(
   apiKey: string,
   model: string,
   systemPrompt: string,
@@ -328,26 +415,52 @@ async function callGemini(
             parts,
           },
         ],
-        generationConfig: {
-          temperature: 0.2,
-          responseMimeType: 'application/json',
-          responseSchema,
-        },
+        generationConfig: buildGeminiGenerationConfig(model, responseSchema),
       }),
     });
 
     if (!response.ok) {
       const errorBody = await response.text().catch(() => '');
       if (response.status === 400 && errorBody.toLowerCase().includes('api key')) {
-        throw new Error('Invalid Gemini API key. Please check your key in Settings.');
+        throw new GeminiHttpError(
+          400,
+          model,
+          'Invalid Gemini API key. Please check your key in Settings.',
+        );
       }
       if (response.status === 401 || response.status === 403) {
-        throw new Error('Unauthorized Gemini API key. Verify your key permissions in Settings.');
+        throw new GeminiHttpError(
+          response.status,
+          model,
+          'Unauthorized Gemini API key. Verify your key permissions in Settings.',
+        );
       }
       if (response.status === 429) {
-        throw new Error('Gemini API rate limit or quota exceeded. Please wait and retry.');
+        throw new GeminiHttpError(
+          429,
+          model,
+          'Gemini API rate limit or quota exceeded. Please wait and retry.',
+        );
       }
-      throw new Error(`Gemini API error (${response.status}): ${errorBody.slice(0, 200)}`);
+      if (response.status === 404) {
+        throw new GeminiHttpError(
+          404,
+          model,
+          `Gemini model "${model}" is unavailable for this API key/project (404).`,
+        );
+      }
+      if (response.status === 503) {
+        throw new GeminiHttpError(
+          503,
+          model,
+          `Gemini model "${model}" is temporarily overloaded (503).`,
+        );
+      }
+      throw new GeminiHttpError(
+        response.status,
+        model,
+        `Gemini API error (${response.status}): ${errorBody.slice(0, 200)}`,
+      );
     }
 
     const payload = (await response.json()) as {
@@ -372,6 +485,57 @@ async function callGemini(
   } finally {
     cleanup();
   }
+}
+
+async function callGeminiWithFallback(
+  apiKey: string,
+  selectedModel: string,
+  autoFallback: boolean,
+  systemPrompt: string,
+  userText: string,
+  images: string[],
+  responseSchema: unknown,
+  externalSignal?: AbortSignal,
+  customFallbackModels?: string[],
+): Promise<{ text: string; modelUsed: string }> {
+  const models = resolveGeminiModelChain(
+    selectedModel,
+    autoFallback,
+    customFallbackModels,
+  );
+
+  let lastRetryableError: GeminiHttpError | null = null;
+
+  for (let i = 0; i < models.length; i++) {
+    const candidateModel = models[i];
+    try {
+      const text = await callGeminiSingle(
+        apiKey,
+        candidateModel,
+        systemPrompt,
+        userText,
+        images,
+        responseSchema,
+        externalSignal,
+      );
+      return { text, modelUsed: candidateModel };
+    } catch (err) {
+      if (err instanceof GeminiHttpError) {
+        if (err.retryable && i < models.length - 1) {
+          lastRetryableError = err;
+          continue;
+        }
+        if (err.retryable && models.length > 1) {
+          throw new Error(
+            `All Gemini fallback models failed (${models.join(' -> ')}): ${err.message}`,
+          );
+        }
+      }
+      throw err;
+    }
+  }
+
+  throw lastRetryableError ?? new Error('No Gemini models available to fulfill request.');
 }
 
 async function callOpenAI(
@@ -507,27 +671,35 @@ export async function analyzeAssignmentWithAI(
   }
   const userText = userSections.join('\n\n');
 
-  const rawResponse =
-    provider === 'gemini'
-      ? await callGemini(
-          apiKey,
-          model,
-          systemPrompt,
-          userText,
-          images,
-          GEMINI_ASSIGNMENT_SCHEMA,
-          signal,
-        )
-      : await callOpenAI(
-          apiKey,
-          model,
-          systemPrompt,
-          userText,
-          images,
-          'assignment_breakdown',
-          ASSIGNMENT_JSON_SCHEMA,
-          signal,
-        );
+  let rawResponse: string;
+  let modelUsed = model;
+
+  if (provider === 'gemini') {
+    const result = await callGeminiWithFallback(
+      apiKey,
+      model,
+      settings.geminiAutoFallback ?? true,
+      systemPrompt,
+      userText,
+      images,
+      GEMINI_ASSIGNMENT_SCHEMA,
+      signal,
+      input.geminiFallbackModels,
+    );
+    rawResponse = result.text;
+    modelUsed = result.modelUsed;
+  } else {
+    rawResponse = await callOpenAI(
+      apiKey,
+      model,
+      systemPrompt,
+      userText,
+      images,
+      'assignment_breakdown',
+      ASSIGNMENT_JSON_SCHEMA,
+      signal,
+    );
+  }
 
   let parsed: unknown;
   try {
@@ -536,7 +708,10 @@ export async function analyzeAssignmentWithAI(
     throw new Error('AI returned malformed JSON. Please retry the capture.');
   }
 
-  return normalizeAssignmentOutput(parsed);
+  return {
+    ...normalizeAssignmentOutput(parsed),
+    modelUsed,
+  };
 }
 
 const SUBTASK_SPLIT_OPENAI_SCHEMA = {
@@ -603,14 +778,17 @@ export async function breakDownSubtaskWithAI(
 
   const rawResponse =
     provider === 'gemini'
-      ? await callGemini(
-          apiKey,
-          model,
-          systemPrompt,
-          userText,
-          [],
-          SUBTASK_SPLIT_GEMINI_SCHEMA,
-        )
+      ? (
+          await callGeminiWithFallback(
+            apiKey,
+            model,
+            settings.geminiAutoFallback ?? true,
+            systemPrompt,
+            userText,
+            [],
+            SUBTASK_SPLIT_GEMINI_SCHEMA,
+          )
+        ).text
       : await callOpenAI(
           apiKey,
           model,
