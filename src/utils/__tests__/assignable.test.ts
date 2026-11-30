@@ -6,8 +6,10 @@ import {
   normalizeAssignmentOutput,
 } from '../aiClient';
 import {
+  buildIsoFromLocalParts,
   formatMinutes,
   getDeadlineBadge,
+  getLocalDateTimeParts,
   sortAssignmentsByDeadline,
 } from '../dateUtils';
 import { assignmentToIcs, assignmentToMarkdown } from '../exporters';
@@ -81,6 +83,34 @@ describe('dateUtils', () => {
     };
     const sorted = sortAssignmentsByDeadline([noDeadline, sampleAssignment, sooner]);
     expect(sorted.map((a) => a.id)).toEqual(['a-soon', 'assign-1', 'a-none']);
+  });
+
+  it('extracts and rebuilds local date-time parts for the deadline popup', () => {
+    const fallback = new Date(2026, 10, 30, 14, 15);
+    const defaultParts = getLocalDateTimeParts(null, fallback);
+    expect(defaultParts).toEqual({
+      year: 2026,
+      monthIndex: 10,
+      day: 30,
+      hour24: 23,
+      minute: 59,
+    });
+
+    const iso = buildIsoFromLocalParts({
+      year: 2026,
+      monthIndex: 11,
+      day: 5,
+      hour24: 17,
+      minute: 30,
+    });
+    const roundTrip = getLocalDateTimeParts(iso);
+    expect(roundTrip).toEqual({
+      year: 2026,
+      monthIndex: 11,
+      day: 5,
+      hour24: 17,
+      minute: 30,
+    });
   });
 });
 

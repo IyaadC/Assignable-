@@ -15,15 +15,11 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { Assignment, BufferMultiplier, Priority, Subtask } from '../types';
-import {
-  formatMinutes,
-  fromLocalDateTimeInputValue,
-  getDeadlineBadge,
-  toLocalDateTimeInputValue,
-} from '../utils/dateUtils';
+import { formatMinutes, getDeadlineBadge } from '../utils/dateUtils';
 import { assignmentToIcs, assignmentToMarkdown } from '../utils/exporters';
 import { applyBufferMinutes } from '../utils/storage';
 import { groupSubtasksForDisplay } from '../utils/subtaskGrouping';
+import { DeadlinePickerPopover } from './DeadlinePickerPopover';
 
 interface AssignmentDetailViewProps {
   assignment: Assignment;
@@ -259,24 +255,18 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
         {/* Deadline Picker */}
         <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <label
-              htmlFor="deadline-picker"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300"
-            >
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
               <Calendar className="w-3.5 h-3.5 text-slate-400" />
               Deadline
-            </label>
+            </span>
             <span className="text-[11px] font-semibold text-brand-700 dark:text-brand-400">
               {badge.label}
             </span>
           </div>
 
-          <input
-            id="deadline-picker"
-            type="datetime-local"
-            value={toLocalDateTimeInputValue(assignment.deadline.isoDate)}
-            onChange={(e) => {
-              const iso = fromLocalDateTimeInputValue(e.target.value);
+          <DeadlinePickerPopover
+            isoDate={assignment.deadline.isoDate}
+            onChange={(iso) => {
               commitUpdate({
                 deadline: {
                   ...assignment.deadline,
@@ -285,7 +275,6 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                 },
               });
             }}
-            className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500"
           />
 
           {!assignment.deadline.isoDate && (

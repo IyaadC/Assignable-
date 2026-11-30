@@ -141,6 +141,45 @@ export function fromLocalDateTimeInputValue(value: string): string | null {
   return d.toISOString();
 }
 
+export interface LocalDateTimeParts {
+  year: number;
+  monthIndex: number; // 0-11
+  day: number; // 1-31
+  hour24: number; // 0-23
+  minute: number; // 0-59
+}
+
+export function getLocalDateTimeParts(
+  isoDate: string | null,
+  fallbackNow: Date = new Date(),
+): LocalDateTimeParts {
+  const parsed = isoDate ? new Date(isoDate) : null;
+  const base =
+    parsed && !Number.isNaN(parsed.getTime()) ? parsed : fallbackNow;
+  const isFallback = !parsed || Number.isNaN(parsed.getTime());
+
+  return {
+    year: base.getFullYear(),
+    monthIndex: base.getMonth(),
+    day: base.getDate(),
+    hour24: isFallback ? 23 : base.getHours(),
+    minute: isFallback ? 59 : base.getMinutes(),
+  };
+}
+
+export function buildIsoFromLocalParts(parts: LocalDateTimeParts): string {
+  const d = new Date(
+    parts.year,
+    parts.monthIndex,
+    parts.day,
+    parts.hour24,
+    parts.minute,
+    0,
+    0,
+  );
+  return d.toISOString();
+}
+
 export function sortAssignmentsByDeadline(assignments: Assignment[]): Assignment[] {
   return [...assignments].sort((a, b) => {
     const aTime = getDeadlineBadge(a.deadline.isoDate).sortTimestamp;
