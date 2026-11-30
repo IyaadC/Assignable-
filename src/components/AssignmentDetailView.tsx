@@ -23,6 +23,7 @@ import {
 } from '../utils/dateUtils';
 import { assignmentToIcs, assignmentToMarkdown } from '../utils/exporters';
 import { applyBufferMinutes } from '../utils/storage';
+import { groupSubtasksForDisplay } from '../utils/subtaskGrouping';
 
 interface AssignmentDetailViewProps {
   assignment: Assignment;
@@ -425,167 +426,261 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
           </form>
         )}
 
-        <div className="space-y-2">
-          {assignment.subtasks.map((task, idx) => {
-            const bufferedMins = applyBufferMinutes(
-              task.estimatedMinutes,
-              bufferMultiplier,
-            );
-            const isBreaking = breakingSubtaskId === task.id;
-            const isOddRow = idx % 2 === 1;
+        <div className="space-y-2.5">
+          {groupSubtasksForDisplay(assignment.subtasks).map((group) => {
+            const isTintedTone = group.tone === 1;
 
-            const rowToneClasses = task.completed
-              ? isOddRow
-                ? 'border-slate-200/80 dark:border-slate-800/80 bg-slate-100/80 dark:bg-slate-800/45 opacity-75'
-                : 'border-slate-200/70 dark:border-slate-800/70 bg-slate-50/80 dark:bg-slate-900/50 opacity-75'
-              : isOddRow
-                ? 'border-brand-500/25 dark:border-brand-400/20 bg-brand-50/75 dark:bg-emerald-950/30 shadow-soft'
-                : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-soft';
+            const renderTaskRow = (
+              task: Subtask,
+              flatIndex: number,
+              stepLabel: string,
+              grouped: boolean,
+            ) => {
+              const bufferedMins = applyBufferMinutes(
+                task.estimatedMinutes,
+                bufferMultiplier,
+              );
+              const isBreaking = breakingSubtaskId === task.id;
 
-            return (
-              <div
-                key={task.id}
-                draggable
-                onDragStart={() => setDragIndex(idx)}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={() => {
-                  if (dragIndex !== null) {
-                    moveSubtask(dragIndex, idx);
-                    setDragIndex(null);
-                  }
-                }}
-                onDragEnd={() => setDragIndex(null)}
-                className={`group rounded-xl border p-3 transition-all ${rowToneClasses}`}
-              >
-                <div className="flex items-start gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => toggleSubtask(task.id)}
-                    aria-label={
-                      task.completed
-                        ? `Mark "${task.title}" incomplete`
-                        : `Mark "${task.title}" complete`
+              const rowToneClasses = grouped
+                ? task.completed
+                  ? isTintedTone
+                    ? 'border-brand-500/15 dark:border-brand-400/15 bg-brand-50/40 dark:bg-emerald-950/20 opacity-75'
+                    : 'border-slate-200/70 dark:border-slate-800/70 bg-slate-50/80 dark:bg-slate-900/50 opacity-75'
+                  : isTintedTone
+                    ? 'border-brand-500/25 dark:border-brand-400/20 bg-brand-100/55 dark:bg-emerald-950/40'
+                    : 'border-slate-200/90 dark:border-slate-800 bg-white/95 dark:bg-slate-900/90'
+                : task.completed
+                  ? isTintedTone
+                    ? 'border-brand-500/20 dark:border-brand-400/20 bg-brand-50/45 dark:bg-emerald-950/20 opacity-75'
+                    : 'border-slate-200/70 dark:border-slate-800/70 bg-slate-50/80 dark:bg-slate-900/50 opacity-75'
+                  : isTintedTone
+                    ? 'border-brand-500/30 dark:border-brand-400/25 bg-brand-50/80 dark:bg-emerald-950/35 shadow-soft'
+                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-soft';
+
+              return (
+                <div
+                  key={task.id}
+                  draggable
+                  onDragStart={() => setDragIndex(flatIndex)}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={() => {
+                    if (dragIndex !== null) {
+                      moveSubtask(dragIndex, flatIndex);
+                      setDragIndex(null);
                     }
-                    className={`mt-0.5 w-[18px] h-[18px] rounded-md border flex items-center justify-center shrink-0 transition-colors ${
-                      task.completed
-                        ? 'bg-brand-400 border-brand-500 text-slate-950'
-                        : 'border-slate-300 dark:border-slate-600 hover:border-brand-500 bg-white dark:bg-slate-950'
-                    }`}
-                  >
-                    {task.completed && <Check className="w-3 h-3 stroke-[3]" />}
-                  </button>
+                  }}
+                  onDragEnd={() => setDragIndex(null)}
+                  className={`group rounded-xl border p-3 transition-all ${rowToneClasses}`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleSubtask(task.id)}
+                      aria-label={
+                        task.completed
+                          ? `Mark "${task.title}" incomplete`
+                          : `Mark "${task.title}" complete`
+                      }
+                      className={`mt-0.5 w-[18px] h-[18px] rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+                        task.completed
+                          ? 'bg-brand-400 border-brand-500 text-slate-950'
+                          : 'border-slate-300 dark:border-slate-600 hover:border-brand-500 bg-white dark:bg-slate-950'
+                      }`}
+                    >
+                      {task.completed && <Check className="w-3 h-3 stroke-[3]" />}
+                    </button>
 
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <span
-                        className={`text-xs font-semibold leading-snug ${
-                          task.completed
-                            ? 'line-through text-slate-400 dark:text-slate-500'
-                            : 'text-slate-900 dark:text-slate-100'
-                        }`}
-                      >
-                        {task.title}
-                      </span>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        {editingMinutesId === task.id ? (
-                          <input
-                            type="number"
-                            min={1}
-                            max={600}
-                            value={minutesDraft}
-                            onChange={(e) => setMinutesDraft(e.target.value)}
-                            onBlur={() => saveEditMinutes(task.id)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') saveEditMinutes(task.id);
-                              if (e.key === 'Escape') setEditingMinutesId(null);
-                            }}
-                            autoFocus
-                            className="w-14 rounded border border-brand-500 bg-white dark:bg-slate-950 px-1.5 py-0.5 text-[11px] font-mono text-slate-900 dark:text-slate-100 focus:outline-none"
-                          />
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => startEditMinutes(task)}
-                            title="Click to edit base minutes"
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-brand-100 dark:hover:bg-brand-900/40 text-[11px] font-medium text-slate-600 dark:text-slate-300 transition-colors"
-                          >
-                            <Clock className="w-2.5 h-2.5" />
-                            {formatMinutes(bufferedMins)}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {task.description && (
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                        {task.description}
-                      </p>
-                    )}
-
-                    {/* Action row */}
-                    <div className="flex items-center justify-between pt-1">
-                      <div className="flex items-center gap-1.5">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      {/* Task / Step Heading */}
+                      <div className="flex items-center justify-between gap-2">
                         <span
-                          className={`px-1.5 py-0.5 rounded border text-[10px] font-medium capitalize ${
-                            PRIORITY_STYLES[task.priority]
+                          className={`text-[10px] font-bold uppercase tracking-wider ${
+                            isTintedTone
+                              ? 'text-brand-800 dark:text-brand-400'
+                              : 'text-slate-500 dark:text-slate-400'
                           }`}
                         >
-                          {task.priority}
+                          {stepLabel}
                         </span>
-
-                        {!task.completed && (
-                          <button
-                            type="button"
-                            disabled={isBreaking}
-                            onClick={() => void onBreakdownSubtask(task.id)}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold text-brand-800 dark:text-brand-300 bg-brand-100/90 dark:bg-brand-900/45 hover:bg-brand-200 dark:hover:bg-brand-900/75 disabled:opacity-50 transition-colors"
-                            title="Use AI to split this step into smaller tasks"
-                          >
-                            <Sparkles className={`w-2.5 h-2.5 ${isBreaking ? 'animate-spin' : ''}`} />
-                            {isBreaking ? 'Splitting...' : 'Break down further'}
-                          </button>
-                        )}
                       </div>
 
-                      <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="flex items-start justify-between gap-2">
                         <span
-                          className="p-1 text-slate-300 dark:text-slate-600 cursor-grab"
-                          title="Drag to reorder"
+                          className={`text-xs font-semibold leading-snug ${
+                            task.completed
+                              ? 'line-through text-slate-400 dark:text-slate-500'
+                              : 'text-slate-900 dark:text-slate-100'
+                          }`}
                         >
-                          <GripVertical className="w-3 h-3" />
+                          {task.title}
                         </span>
-                        <button
-                          type="button"
-                          disabled={idx === 0}
-                          onClick={() => moveSubtask(idx, idx - 1)}
-                          className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-30"
-                          aria-label="Move subtask up"
-                        >
-                          <ArrowUp className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={idx === assignment.subtasks.length - 1}
-                          onClick={() => moveSubtask(idx, idx + 1)}
-                          className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-30"
-                          aria-label="Move subtask down"
-                        >
-                          <ArrowDown className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deleteSubtask(task.id)}
-                          className="p-1 rounded text-slate-400 hover:text-rose-600 dark:hover:text-rose-400"
-                          aria-label="Delete subtask"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          {editingMinutesId === task.id ? (
+                            <input
+                              type="number"
+                              min={1}
+                              max={600}
+                              value={minutesDraft}
+                              onChange={(e) => setMinutesDraft(e.target.value)}
+                              onBlur={() => saveEditMinutes(task.id)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') saveEditMinutes(task.id);
+                                if (e.key === 'Escape') setEditingMinutesId(null);
+                              }}
+                              autoFocus
+                              className="w-14 rounded border border-brand-500 bg-white dark:bg-slate-950 px-1.5 py-0.5 text-[11px] font-mono text-slate-900 dark:text-slate-100 focus:outline-none"
+                            />
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => startEditMinutes(task)}
+                              title="Click to edit base minutes"
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-brand-100 dark:hover:bg-brand-900/40 text-[11px] font-medium text-slate-600 dark:text-slate-300 transition-colors"
+                            >
+                              <Clock className="w-2.5 h-2.5" />
+                              {formatMinutes(bufferedMins)}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {task.description && (
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                          {task.description}
+                        </p>
+                      )}
+
+                      {/* Action row */}
+                      <div className="flex items-center justify-between pt-1">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`px-1.5 py-0.5 rounded border text-[10px] font-medium capitalize ${
+                              PRIORITY_STYLES[task.priority]
+                            }`}
+                          >
+                            {task.priority}
+                          </span>
+
+                          {!task.completed && (
+                            <button
+                              type="button"
+                              disabled={isBreaking}
+                              onClick={() => void onBreakdownSubtask(task.id)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold text-brand-800 dark:text-brand-300 bg-brand-100/90 dark:bg-brand-900/45 hover:bg-brand-200 dark:hover:bg-brand-900/75 disabled:opacity-50 transition-colors"
+                              title="Use AI to split this step into smaller tasks"
+                            >
+                              <Sparkles className={`w-2.5 h-2.5 ${isBreaking ? 'animate-spin' : ''}`} />
+                              {isBreaking ? 'Splitting...' : 'Break down further'}
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <span
+                            className="p-1 text-slate-300 dark:text-slate-600 cursor-grab"
+                            title="Drag to reorder"
+                          >
+                            <GripVertical className="w-3 h-3" />
+                          </span>
+                          <button
+                            type="button"
+                            disabled={flatIndex === 0}
+                            onClick={() => moveSubtask(flatIndex, flatIndex - 1)}
+                            className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-30"
+                            aria-label="Move subtask up"
+                          >
+                            <ArrowUp className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={flatIndex === assignment.subtasks.length - 1}
+                            onClick={() => moveSubtask(flatIndex, flatIndex + 1)}
+                            className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-30"
+                            aria-label="Move subtask down"
+                          >
+                            <ArrowDown className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteSubtask(task.id)}
+                            className="p-1 rounded text-slate-400 hover:text-rose-600 dark:hover:text-rose-400"
+                            aria-label="Delete subtask"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
                 </div>
-              </div>
+              );
+            };
+
+            if (group.isBrokenDown || group.items.length > 1) {
+              const groupDoneCount = group.items.filter(
+                (item) => item.subtask.completed,
+              ).length;
+              const groupMinutes = group.items.reduce(
+                (sum, item) =>
+                  sum +
+                  applyBufferMinutes(
+                    item.subtask.estimatedMinutes,
+                    bufferMultiplier,
+                  ),
+                0,
+              );
+
+              return (
+                <div
+                  key={group.key}
+                  className={`rounded-2xl border p-2.5 space-y-2 shadow-soft ${
+                    isTintedTone
+                      ? 'border-brand-500/35 dark:border-brand-400/25 bg-brand-50/70 dark:bg-emerald-950/30'
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 px-1 pt-0.5">
+                    <div className="min-w-0 flex items-center gap-2">
+                      <span
+                        className={`shrink-0 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider ${
+                          isTintedTone
+                            ? 'bg-brand-400 text-slate-950'
+                            : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        Task {group.mainIndex}
+                      </span>
+                      <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                        {group.groupTitle}
+                      </h4>
+                    </div>
+                    <span className="shrink-0 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                      {groupDoneCount}/{group.items.length} · {formatMinutes(groupMinutes)}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    {group.items.map((item) =>
+                      renderTaskRow(
+                        item.subtask,
+                        item.flatIndex,
+                        item.stepLabel,
+                        true,
+                      ),
+                    )}
+                  </div>
+                </div>
+              );
+            }
+
+            const single = group.items[0];
+            return renderTaskRow(
+              single.subtask,
+              single.flatIndex,
+              single.stepLabel,
+              false,
             );
           })}
         </div>

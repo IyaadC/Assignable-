@@ -5,14 +5,14 @@ import {
   isAbortError,
   normalizeAssignmentOutput,
 } from '../aiClient';
-import { DEFAULT_SETTINGS } from '../storage';
 import {
   formatMinutes,
   getDeadlineBadge,
   sortAssignmentsByDeadline,
 } from '../dateUtils';
 import { assignmentToIcs, assignmentToMarkdown } from '../exporters';
-import { applyBufferMinutes } from '../storage';
+import { applyBufferMinutes, DEFAULT_SETTINGS } from '../storage';
+import { groupSubtasksForDisplay } from '../subtaskGrouping';
 
 const sampleAssignment: Assignment = {
   id: 'assign-1',
@@ -151,5 +151,65 @@ describe('aiClient normalization & buffer', () => {
     }
 
     expect(isAbortError(caught)).toBe(true);
+  });
+});
+
+describe('subtaskGrouping', () => {
+  it('alternates tones for main tasks and locks broken-down subtasks to their parent tone and heading', () => {
+    const groups = groupSubtasksForDisplay([
+      {
+        id: 'm1',
+        title: 'Research sources',
+        description: '',
+        estimatedMinutes: 30,
+        priority: 'high',
+        completed: false,
+      },
+      {
+        id: 'c1',
+        title: 'Sketch thesis',
+        description: '',
+        estimatedMinutes: 15,
+        priority: 'medium',
+        completed: false,
+        groupId: 'm2',
+        groupTitle: 'Draft outline',
+        colorTone: 1,
+      },
+      {
+        id: 'c2',
+        title: 'List supporting evidence',
+        description: '',
+        estimatedMinutes: 20,
+        priority: 'medium',
+        completed: false,
+        groupId: 'm2',
+        groupTitle: 'Draft outline',
+        colorTone: 1,
+      },
+      {
+        id: 'm3',
+        title: 'Write final draft',
+        description: '',
+        estimatedMinutes: 45,
+        priority: 'high',
+        completed: false,
+      },
+    ]);
+
+    expect(groups).toHaveLength(3);
+    expect(groups[0]).toMatchObject({ mainIndex: 1, tone: 0, isBrokenDown: false });
+    expect(groups[0].items[0].stepLabel).toBe('Task 1');
+
+    expect(groups[1]).toMatchObject({
+      mainIndex: 2,
+      tone: 1,
+      groupTitle: 'Draft outline',
+      isBrokenDown: true,
+    });
+    expect(groups[1].items.map((i) => i.stepLabel)).toEqual(['Step 2.1', 'Step 2.2']);
+
+    expect(groups[2]).toMatchObject({ mainIndex: 3, tone: 0, isBrokenDown: false });
+    expect(groups[2].items[0].stepLabel).toBe('Task 3');
   });
 });

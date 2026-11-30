@@ -33,6 +33,7 @@ import {
 } from '../utils/aiClient';
 import { sortAssignmentsByDeadline } from '../utils/dateUtils';
 import { extractPdfContent, fetchPdfArrayBuffer } from '../utils/pdfParser';
+import { groupSubtasksForDisplay } from '../utils/subtaskGrouping';
 import {
   clearPendingIngestion,
   consumePendingIngestion,
@@ -397,6 +398,14 @@ export const SidePanelApp: React.FC = () => {
     const target = selectedAssignment.subtasks.find((s) => s.id === subtaskId);
     if (!target) return;
 
+    const groups = groupSubtasksForDisplay(selectedAssignment.subtasks);
+    const parentGroup = groups.find((g) =>
+      g.items.some((item) => item.subtask.id === subtaskId),
+    );
+    const lockedTone: 0 | 1 = target.colorTone ?? parentGroup?.tone ?? 0;
+    const lockedGroupId = target.groupId ?? target.id;
+    const lockedGroupTitle = target.groupTitle ?? target.title;
+
     setErrorMsg(null);
     setBreakingSubtaskId(subtaskId);
     try {
@@ -407,9 +416,16 @@ export const SidePanelApp: React.FC = () => {
         settings,
       );
 
+      const groupedChildren = children.map((child) => ({
+        ...child,
+        groupId: lockedGroupId,
+        groupTitle: lockedGroupTitle,
+        colorTone: lockedTone,
+      }));
+
       const idx = selectedAssignment.subtasks.findIndex((s) => s.id === subtaskId);
       const nextSubtasks = [...selectedAssignment.subtasks];
-      nextSubtasks.splice(idx, 1, ...children);
+      nextSubtasks.splice(idx, 1, ...groupedChildren);
 
       const rawTotal = nextSubtasks.reduce((sum, s) => sum + s.estimatedMinutes, 0);
       const updated: Assignment = {

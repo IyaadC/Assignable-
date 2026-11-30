@@ -18,6 +18,9 @@ export interface Subtask {
   estimatedMinutes: number;
   priority: Priority;
   completed: boolean;
+  groupId?: string;
+  groupTitle?: string;
+  colorTone?: 0 | 1;
 }
 
 export interface AIAssignmentOutput {
