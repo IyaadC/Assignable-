@@ -1,3 +1,4 @@
+import browser from 'webextension-polyfill';
 import type { ExtensionMessage, SnipRect } from '../types';
 
 (() => {
@@ -149,7 +150,9 @@ import type { ExtensionMessage, SnipRect } from '../types';
 
   function sendMessage(msg: ExtensionMessage): void {
     try {
-      chrome.runtime.sendMessage(msg);
+      void browser.runtime.sendMessage(msg).catch(() => {
+        // Ignore if background disconnected
+      });
     } catch {
       // Ignore if background disconnected
     }

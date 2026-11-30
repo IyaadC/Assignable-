@@ -1,8 +1,11 @@
 # Dependencies
 node_modules/
 
-# Build output (load unpacked from dist/ after running npm run build)
+# Build outputs (load unpacked from dist-<browser>/ after running npm run build:all)
 dist/
+dist-chrome/
+dist-edge/
+dist-firefox/
 coverage/
 
 # Environment & secrets

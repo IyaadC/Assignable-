@@ -1,16 +1,13 @@
 import * as pdfjsLib from 'pdfjs-dist';
+import { getRuntimeUrl } from './browserApi';
 
 let workerConfigured = false;
 
 function ensurePdfWorker(): void {
   if (workerConfigured) return;
-  if (typeof chrome !== 'undefined' && chrome.runtime?.getURL) {
-    pdfjsLib.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL(
-      'assets/pdf.worker.min.mjs',
-    );
-  } else {
-    pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdf.worker.min.mjs';
-  }
+  pdfjsLib.GlobalWorkerOptions.workerSrc = getRuntimeUrl(
+    'assets/pdf.worker.min.mjs',
+  );
   workerConfigured = true;
 }
 
@@ -53,7 +50,7 @@ export async function fetchPdfArrayBuffer(
     }
     if (pdfUrl.startsWith('file://')) {
       throw new Error(
-        'Cannot read local file:// PDF directly. Enable "Allow access to file URLs" in chrome://extensions for Assignable, or drag and drop the PDF file here.',
+        'Cannot read local file:// PDF directly. Enable file URL access for Assignable in your browser extension settings, or drag and drop the PDF file here.',
       );
     }
     throw new Error(

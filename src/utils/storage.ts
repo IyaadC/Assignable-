@@ -4,6 +4,7 @@ import type {
   PendingIngestion,
   UserSettings,
 } from '../types';
+import { getBrowser } from './browserApi';
 
 export const STORAGE_KEYS = {
   ASSIGNMENTS: 'assignable_assignments',
@@ -28,21 +29,19 @@ export const DEFAULT_SETTINGS: UserSettings = {
 
 const memoryFallback = new Map<string, unknown>();
 
-function hasChromeStorage(): boolean {
-  return typeof chrome !== 'undefined' && Boolean(chrome.storage?.local);
-}
-
 async function storageGet<T>(key: string): Promise<T | undefined> {
-  if (hasChromeStorage()) {
-    const result = await chrome.storage.local.get(key);
+  const b = await getBrowser();
+  if (b?.storage?.local) {
+    const result = await b.storage.local.get(key);
     return result[key] as T | undefined;
   }
   return memoryFallback.get(key) as T | undefined;
 }
 
 async function storageSet(values: Record<string, unknown>): Promise<void> {
-  if (hasChromeStorage()) {
-    await chrome.storage.local.set(values);
+  const b = await getBrowser();
+  if (b?.storage?.local) {
+    await b.storage.local.set(values);
     return;
   }
   for (const [k, v] of Object.entries(values)) {
@@ -51,8 +50,9 @@ async function storageSet(values: Record<string, unknown>): Promise<void> {
 }
 
 async function storageRemove(key: string): Promise<void> {
-  if (hasChromeStorage()) {
-    await chrome.storage.local.remove(key);
+  const b = await getBrowser();
+  if (b?.storage?.local) {
+    await b.storage.local.remove(key);
     return;
   }
   memoryFallback.delete(key);

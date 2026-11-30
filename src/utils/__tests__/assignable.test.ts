@@ -15,6 +15,8 @@ import {
 import { assignmentToIcs, assignmentToMarkdown } from '../exporters';
 import { applyBufferMinutes, DEFAULT_SETTINGS } from '../storage';
 import { groupSubtasksForDisplay } from '../subtaskGrouping';
+import { getRuntimeUrl, isExtensionContext } from '../browserApi';
+import { createManifest, getOutDir } from '../../../build.target.mjs';
 
 const sampleAssignment: Assignment = {
   id: 'assign-1',
@@ -241,5 +243,47 @@ describe('subtaskGrouping', () => {
 
     expect(groups[2]).toMatchObject({ mainIndex: 3, tone: 0, isBrokenDown: false });
     expect(groups[2].items[0].stepLabel).toBe('Task 3');
+  });
+});
+
+describe('multi-browser manifest & runtime helpers', () => {
+  it('generates browser-specific MV3 manifests and outDirs', () => {
+    expect(getOutDir('chrome')).toBe('dist-chrome');
+    expect(getOutDir('edge')).toBe('dist-edge');
+    expect(getOutDir('firefox')).toBe('dist-firefox');
+
+    const chromeManifest = createManifest('chrome');
+    const edgeManifest = createManifest('edge');
+    const firefoxManifest = createManifest('firefox');
+
+    // Browser-neutral store metadata & no update_url
+    for (const m of [chromeManifest, edgeManifest, firefoxManifest]) {
+      expect(m.manifest_version).toBe(3);
+      expect(m.name).not.toMatch(/chrome|edge|firefox/i);
+      expect(m.description).not.toMatch(/chrome|edge|firefox/i);
+      expect('update_url' in m).toBe(false);
+    }
+
+    // Chrome & Edge use side_panel + sidePanel permission + service_worker
+    expect(chromeManifest.permissions).toContain('sidePanel');
+    expect(chromeManifest.side_panel?.default_path).toBe('sidepanel.html');
+    expect(chromeManifest.background?.service_worker).toBe('background.js');
+    expect(edgeManifest.permissions).toContain('sidePanel');
+    expect(edgeManifest.side_panel?.default_path).toBe('sidepanel.html');
+
+    // Firefox uses sidebar_action, omits sidePanel permission, sets gecko ID and background scripts
+    expect(firefoxManifest.permissions).not.toContain('sidePanel');
+    expect(firefoxManifest.sidebar_action?.default_panel).toBe('sidepanel.html');
+    expect(firefoxManifest.background?.scripts).toEqual(['background.js']);
+    expect(firefoxManifest.browser_specific_settings?.gecko?.id).toBe(
+      'assignable@iyaadc.github.io',
+    );
+  });
+
+  it('safely handles non-extension test environments in browserApi', () => {
+    expect(isExtensionContext()).toBe(false);
+    expect(getRuntimeUrl('assets/pdf.worker.min.mjs')).toBe(
+      '/assets/pdf.worker.min.mjs',
+    );
   });
 });

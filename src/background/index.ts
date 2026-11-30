@@ -1,3 +1,4 @@
+import browser, { type Runtime, type Tabs } from 'webextension-polyfill';
 import type {
   ActionResponse,
   ActiveTabInfo,
@@ -7,6 +8,15 @@ import type {
 } from '../types';
 
 const PENDING_INGESTION_KEY = 'assignable_pending_ingestion';
+const ACTIVE_SNIP_CONTEXT_KEY = 'assignable_active_snip_context';
+
+interface ActiveSnipContext {
+  tabId: number;
+  windowId?: number;
+  url?: string;
+  title?: string;
+  startedAt: number;
+}
 
 function isRestrictedUrl(url?: string): boolean {
   if (!url) return true;
@@ -18,8 +28,12 @@ function isRestrictedUrl(url?: string): boolean {
     lower.startsWith('about:') ||
     lower.startsWith('devtools://') ||
     lower.startsWith('view-source:') ||
+    lower.startsWith('moz-extension://') ||
+    lower.startsWith('resource://') ||
     lower.startsWith('https://chromewebstore.google.com') ||
-    lower.startsWith('https://chrome.google.com/webstore')
+    lower.startsWith('https://chrome.google.com/webstore') ||
+    lower.startsWith('https://microsoftedge.microsoft.com/addons') ||
+    lower.startsWith('https://addons.mozilla.org')
   );
 }
 
@@ -37,9 +51,27 @@ function isPdfUrl(url?: string): boolean {
   }
 }
 
-async function getCurrentTab(): Promise<chrome.tabs.Tab | null> {
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+async function getCurrentTab(): Promise<Tabs.Tab | null> {
+  const [tab] = await browser.tabs.query({ active: true, lastFocusedWindow: true });
   return tab ?? null;
+}
+
+function getTransientStorage() {
+  return browser.storage.session ?? browser.storage.local;
+}
+
+async function saveActiveSnipContext(ctx: ActiveSnipContext): Promise<void> {
+  await getTransientStorage().set({ [ACTIVE_SNIP_CONTEXT_KEY]: ctx });
+}
+
+async function consumeActiveSnipContext(): Promise<ActiveSnipContext | null> {
+  const storageArea = getTransientStorage();
+  const data = await storageArea.get(ACTIVE_SNIP_CONTEXT_KEY);
+  const ctx = (data[ACTIVE_SNIP_CONTEXT_KEY] as ActiveSnipContext | undefined) ?? null;
+  if (ctx) {
+    await storageArea.remove(ACTIVE_SNIP_CONTEXT_KEY);
+  }
+  return ctx;
 }
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
@@ -85,14 +117,14 @@ async function cropImageDataUrl(dataUrl: string, rect: SnipRect): Promise<string
 }
 
 async function publishPendingIngestion(ingestion: PendingIngestion): Promise<void> {
-  await chrome.storage.local.set({ [PENDING_INGESTION_KEY]: ingestion });
+  await browser.storage.local.set({ [PENDING_INGESTION_KEY]: ingestion });
   try {
-    await chrome.runtime.sendMessage({
+    await browser.runtime.sendMessage({
       type: 'PENDING_INGESTION_READY',
       ingestion,
     } satisfies ExtensionMessage);
   } catch {
-    // Side panel may not be open yet; it will read PENDING_INGESTION_KEY on mount.
+    // Side panel / sidebar may not be open yet; it will read PENDING_INGESTION_KEY on mount.
   }
 }
 
@@ -101,154 +133,158 @@ async function captureTabImage(windowId?: number): Promise<string> {
   if (targetWindowId === undefined) {
     throw new Error('No active browser window found to capture.');
   }
-  return await chrome.tabs.captureVisibleTab(targetWindowId, { format: 'png' });
+  return await browser.tabs.captureVisibleTab(targetWindowId, { format: 'png' });
 }
 
-chrome.runtime.onInstalled.addListener(() => {
-  chrome.sidePanel
-    .setPanelBehavior({ openPanelOnActionClick: false })
-    .catch((err) => console.warn('Failed to set sidePanel behavior:', err));
+browser.runtime.onInstalled.addListener(() => {
+  if (typeof chrome !== 'undefined' && chrome.sidePanel?.setPanelBehavior) {
+    chrome.sidePanel
+      .setPanelBehavior({ openPanelOnActionClick: false })
+      .catch((err) => console.warn('Failed to set sidePanel behavior:', err));
+  }
 });
 
-chrome.runtime.onMessage.addListener(
-  (
-    message: ExtensionMessage,
-    sender,
-    sendResponse: (response: ActionResponse) => void,
-  ) => {
-    void (async () => {
-      try {
-        switch (message.type) {
-          case 'GET_ACTIVE_TAB_INFO': {
-            const tab = await getCurrentTab();
-            if (!tab || tab.id === undefined) {
-              sendResponse({ ok: false, error: 'No active browser tab found.' });
-              return;
-            }
-            const url = tab.url ?? '';
-            const info: ActiveTabInfo = {
-              tabId: tab.id,
-              url,
-              title: tab.title ?? 'Untitled Tab',
-              isPdf: isPdfUrl(url),
-              isRestricted: isRestrictedUrl(url),
-            };
-            sendResponse({ ok: true, data: info });
-            return;
+browser.runtime.onMessage.addListener(
+  async (
+    rawMessage: unknown,
+    sender: Runtime.MessageSender,
+  ): Promise<ActionResponse | undefined> => {
+    const message = rawMessage as ExtensionMessage;
+    if (!message || typeof message.type !== 'string') {
+      return undefined;
+    }
+
+    try {
+      switch (message.type) {
+        case 'GET_ACTIVE_TAB_INFO': {
+          const tab = await getCurrentTab();
+          if (!tab || tab.id === undefined) {
+            return { ok: false, error: 'No active browser tab found.' };
           }
-
-          case 'CAPTURE_VISIBLE_TAB': {
-            const tab = await getCurrentTab();
-            if (!tab || tab.id === undefined) {
-              sendResponse({ ok: false, error: 'No active tab available to capture.' });
-              return;
-            }
-            if (isRestrictedUrl(tab.url)) {
-              sendResponse({
-                ok: false,
-                error:
-                  'Chrome blocks screen capture on system pages (chrome://) and Web Store pages. Switch to a webpage or upload a PDF.',
-              });
-              return;
-            }
-
-            const imageDataUrl = await captureTabImage(message.windowId ?? tab.windowId);
-            const ingestion: PendingIngestion = {
-              id: crypto.randomUUID(),
-              kind: 'image',
-              sourceType: 'screenshot',
-              imageDataUrl,
-              sourceUrl: tab.url,
-              sourceTitle: tab.title,
-              createdAt: Date.now(),
-            };
-            await publishPendingIngestion(ingestion);
-            sendResponse({ ok: true, data: ingestion });
-            return;
-          }
-
-          case 'START_SNIP': {
-            const tab = await getCurrentTab();
-            const targetTabId = message.tabId ?? tab?.id;
-            if (targetTabId === undefined) {
-              sendResponse({ ok: false, error: 'No active tab found for region snipping.' });
-              return;
-            }
-            if (tab && isRestrictedUrl(tab.url)) {
-              sendResponse({
-                ok: false,
-                error:
-                  'Region snipping cannot run on Chrome internal pages or the Chrome Web Store. Navigate to an assignment page first.',
-              });
-              return;
-            }
-
-            await chrome.scripting.executeScript({
-              target: { tabId: targetTabId },
-              files: ['content/snipper.js'],
-            });
-            sendResponse({ ok: true });
-            return;
-          }
-
-          case 'SNIP_COMPLETE': {
-            const windowId = sender.tab?.windowId ?? (await getCurrentTab())?.windowId;
-            const fullDataUrl = await captureTabImage(windowId);
-            const croppedDataUrl = await cropImageDataUrl(fullDataUrl, message.rect);
-
-            const ingestion: PendingIngestion = {
-              id: crypto.randomUUID(),
-              kind: 'image',
-              sourceType: 'snip',
-              imageDataUrl: croppedDataUrl,
-              sourceUrl: sender.tab?.url,
-              sourceTitle: sender.tab?.title,
-              createdAt: Date.now(),
-            };
-            await publishPendingIngestion(ingestion);
-            sendResponse({ ok: true, data: ingestion });
-            return;
-          }
-
-          case 'SNIP_CANCELLED': {
-            sendResponse({ ok: true });
-            return;
-          }
-
-          case 'PARSE_ACTIVE_PDF': {
-            const ingestion: PendingIngestion = {
-              id: crypto.randomUUID(),
-              kind: 'pdf-tab',
-              pdfUrl: message.pdfUrl,
-              sourceTitle: message.title,
-              createdAt: Date.now(),
-            };
-            await publishPendingIngestion(ingestion);
-            sendResponse({ ok: true, data: ingestion });
-            return;
-          }
-
-          case 'REQUEST_PDF_UPLOAD': {
-            const ingestion: PendingIngestion = {
-              id: crypto.randomUUID(),
-              kind: 'open-pdf-upload',
-              createdAt: Date.now(),
-            };
-            await publishPendingIngestion(ingestion);
-            sendResponse({ ok: true, data: ingestion });
-            return;
-          }
-
-          default: {
-            sendResponse({ ok: false, error: 'Unknown message type.' });
-          }
+          const url = tab.url ?? '';
+          const info: ActiveTabInfo = {
+            tabId: tab.id,
+            url,
+            title: tab.title ?? 'Untitled Tab',
+            isPdf: isPdfUrl(url),
+            isRestricted: isRestrictedUrl(url),
+          };
+          return { ok: true, data: info };
         }
-      } catch (err) {
-        const messageText = err instanceof Error ? err.message : 'Unexpected background error.';
-        sendResponse({ ok: false, error: messageText });
-      }
-    })();
 
-    return true;
+        case 'CAPTURE_VISIBLE_TAB': {
+          const tab = await getCurrentTab();
+          if (!tab || tab.id === undefined) {
+            return { ok: false, error: 'No active tab available to capture.' };
+          }
+          if (isRestrictedUrl(tab.url)) {
+            return {
+              ok: false,
+              error:
+                'This browser blocks screen capture on internal system pages and extension web stores. Switch to a regular webpage or upload a PDF.',
+            };
+          }
+
+          const imageDataUrl = await captureTabImage(message.windowId ?? tab.windowId);
+          const ingestion: PendingIngestion = {
+            id: crypto.randomUUID(),
+            kind: 'image',
+            sourceType: 'screenshot',
+            imageDataUrl,
+            sourceUrl: tab.url,
+            sourceTitle: tab.title,
+            createdAt: Date.now(),
+          };
+          await publishPendingIngestion(ingestion);
+          return { ok: true, data: ingestion };
+        }
+
+        case 'START_SNIP': {
+          const tab = await getCurrentTab();
+          const targetTabId = message.tabId ?? tab?.id;
+          if (targetTabId === undefined) {
+            return { ok: false, error: 'No active tab found for region snipping.' };
+          }
+          if (tab && isRestrictedUrl(tab.url)) {
+            return {
+              ok: false,
+              error:
+                'Region snipping cannot run on browser internal pages or extension web stores. Navigate to an assignment page first.',
+            };
+          }
+
+          await saveActiveSnipContext({
+            tabId: targetTabId,
+            windowId: tab?.windowId,
+            url: tab?.url,
+            title: tab?.title,
+            startedAt: Date.now(),
+          });
+
+          await browser.scripting.executeScript({
+            target: { tabId: targetTabId },
+            files: ['content/snipper.js'],
+          });
+          return { ok: true };
+        }
+
+        case 'SNIP_COMPLETE': {
+          const snipContext = await consumeActiveSnipContext();
+          const windowId =
+            sender.tab?.windowId ??
+            snipContext?.windowId ??
+            (await getCurrentTab())?.windowId;
+          const fullDataUrl = await captureTabImage(windowId);
+          const croppedDataUrl = await cropImageDataUrl(fullDataUrl, message.rect);
+
+          const ingestion: PendingIngestion = {
+            id: crypto.randomUUID(),
+            kind: 'image',
+            sourceType: 'snip',
+            imageDataUrl: croppedDataUrl,
+            sourceUrl: sender.tab?.url ?? snipContext?.url,
+            sourceTitle: sender.tab?.title ?? snipContext?.title,
+            createdAt: Date.now(),
+          };
+          await publishPendingIngestion(ingestion);
+          return { ok: true, data: ingestion };
+        }
+
+        case 'SNIP_CANCELLED': {
+          await consumeActiveSnipContext();
+          return { ok: true };
+        }
+
+        case 'PARSE_ACTIVE_PDF': {
+          const ingestion: PendingIngestion = {
+            id: crypto.randomUUID(),
+            kind: 'pdf-tab',
+            pdfUrl: message.pdfUrl,
+            sourceTitle: message.title,
+            createdAt: Date.now(),
+          };
+          await publishPendingIngestion(ingestion);
+          return { ok: true, data: ingestion };
+        }
+
+        case 'REQUEST_PDF_UPLOAD': {
+          const ingestion: PendingIngestion = {
+            id: crypto.randomUUID(),
+            kind: 'open-pdf-upload',
+            createdAt: Date.now(),
+          };
+          await publishPendingIngestion(ingestion);
+          return { ok: true, data: ingestion };
+        }
+
+        default: {
+          return { ok: false, error: 'Unknown message type.' };
+        }
+      }
+    } catch (err) {
+      const messageText =
+        err instanceof Error ? err.message : 'Unexpected background error.';
+      return { ok: false, error: messageText };
+    }
   },
 );

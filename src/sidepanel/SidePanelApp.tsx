@@ -31,6 +31,7 @@ import {
   breakDownSubtaskWithAI,
   isAbortError,
 } from '../utils/aiClient';
+import { getBrowser } from '../utils/browserApi';
 import { sortAssignmentsByDeadline } from '../utils/dateUtils';
 import { extractPdfContent, fetchPdfArrayBuffer } from '../utils/pdfParser';
 import { groupSubtasksForDisplay } from '../utils/subtaskGrouping';
@@ -100,7 +101,9 @@ export const SidePanelApp: React.FC = () => {
 
   const refreshActiveTabInfo = useCallback(async () => {
     try {
-      const response = (await chrome.runtime.sendMessage({
+      const b = await getBrowser();
+      if (!b) return;
+      const response = (await b.runtime.sendMessage({
         type: 'GET_ACTIVE_TAB_INFO',
       } satisfies ExtensionMessage)) as ActionResponse<ActiveTabInfo>;
       if (response?.ok && response.data) {
@@ -273,26 +276,11 @@ export const SidePanelApp: React.FC = () => {
 
   useEffect(() => {
     let mounted = true;
+    let detachListeners: (() => void) | null = null;
 
-    void (async () => {
-      const [loadedAssignments, loadedSettings] = await Promise.all([
-        getAssignments(),
-        getSettings(),
-      ]);
-      if (!mounted) return;
-      setAssignments(loadedAssignments);
-      setSettings(loadedSettings);
-      settingsRef.current = loadedSettings;
-
-      await refreshActiveTabInfo();
-      const pending = await consumePendingIngestion();
-      if (pending && mounted) {
-        await handlePendingIngestion(pending);
-      }
-    })();
-
-    const onMessage = (message: ExtensionMessage) => {
-      if (message.type === 'PENDING_INGESTION_READY') {
+    const onMessage = (rawMessage: unknown) => {
+      const message = rawMessage as ExtensionMessage;
+      if (message?.type === 'PENDING_INGESTION_READY') {
         void handlePendingIngestion(message.ingestion);
       }
     };
@@ -300,14 +288,17 @@ export const SidePanelApp: React.FC = () => {
     const onTabActivated = () => {
       void refreshActiveTabInfo();
     };
-    const onTabUpdated = (_tabId: number, changeInfo: chrome.tabs.TabChangeInfo) => {
+    const onTabUpdated = (
+      _tabId: number,
+      changeInfo: { url?: string; status?: string },
+    ) => {
       if (changeInfo.url || changeInfo.status === 'complete') {
         void refreshActiveTabInfo();
       }
     };
 
     const onStorageChange = (
-      changes: Record<string, chrome.storage.StorageChange>,
+      changes: Record<string, { newValue?: unknown }>,
       area: string,
     ) => {
       if (area !== 'local') return;
@@ -316,28 +307,50 @@ export const SidePanelApp: React.FC = () => {
       }
     };
 
-    if (typeof chrome !== 'undefined') {
-      chrome.runtime?.onMessage?.addListener(onMessage);
-      chrome.tabs?.onActivated?.addListener(onTabActivated);
-      chrome.tabs?.onUpdated?.addListener(onTabUpdated);
-      chrome.storage?.onChanged?.addListener(onStorageChange);
-    }
+    void (async () => {
+      const [loadedAssignments, loadedSettings, b] = await Promise.all([
+        getAssignments(),
+        getSettings(),
+        getBrowser(),
+      ]);
+      if (!mounted) return;
+      setAssignments(loadedAssignments);
+      setSettings(loadedSettings);
+      settingsRef.current = loadedSettings;
+
+      if (b) {
+        b.runtime.onMessage.addListener(onMessage);
+        b.tabs.onActivated.addListener(onTabActivated);
+        b.tabs.onUpdated.addListener(onTabUpdated);
+        b.storage.onChanged.addListener(onStorageChange);
+
+        detachListeners = () => {
+          b.runtime.onMessage.removeListener(onMessage);
+          b.tabs.onActivated.removeListener(onTabActivated);
+          b.tabs.onUpdated.removeListener(onTabUpdated);
+          b.storage.onChanged.removeListener(onStorageChange);
+        };
+      }
+
+      await refreshActiveTabInfo();
+      const pending = await consumePendingIngestion();
+      if (pending && mounted) {
+        await handlePendingIngestion(pending);
+      }
+    })();
 
     return () => {
       mounted = false;
-      if (typeof chrome !== 'undefined') {
-        chrome.runtime?.onMessage?.removeListener(onMessage);
-        chrome.tabs?.onActivated?.removeListener(onTabActivated);
-        chrome.tabs?.onUpdated?.removeListener(onTabUpdated);
-        chrome.storage?.onChanged?.removeListener(onStorageChange);
-      }
+      detachListeners?.();
     };
   }, [handlePendingIngestion, refreshActiveTabInfo]);
 
   const handleCaptureTab = async () => {
     setErrorMsg(null);
     try {
-      const res = (await chrome.runtime.sendMessage({
+      const b = await getBrowser();
+      if (!b) return;
+      const res = (await b.runtime.sendMessage({
         type: 'CAPTURE_VISIBLE_TAB',
       } satisfies ExtensionMessage)) as ActionResponse<PendingIngestion>;
       if (!res?.ok) {
@@ -353,7 +366,9 @@ export const SidePanelApp: React.FC = () => {
   const handleStartSnip = async () => {
     setErrorMsg(null);
     try {
-      const res = (await chrome.runtime.sendMessage({
+      const b = await getBrowser();
+      if (!b) return;
+      const res = (await b.runtime.sendMessage({
         type: 'START_SNIP',
       } satisfies ExtensionMessage)) as ActionResponse;
       if (!res?.ok) {
@@ -514,7 +529,7 @@ export const SidePanelApp: React.FC = () => {
             className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-brand-400 hover:bg-brand-500 disabled:opacity-50 text-slate-950 text-xs font-bold shadow-sm transition-colors"
             title={
               activeTab?.isRestricted
-                ? 'Snipping unavailable on Chrome internal pages'
+                ? 'Snipping unavailable on browser internal pages'
                 : 'Select a region on the page'
             }
           >

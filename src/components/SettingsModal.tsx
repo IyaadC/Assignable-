@@ -177,7 +177,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </button>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Stored locally on your device via <code className="font-mono">chrome.storage.local</code>.
+              Stored locally on your device via extension local storage.
             </p>
           </div>
 

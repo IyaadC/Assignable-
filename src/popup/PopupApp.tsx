@@ -17,6 +17,7 @@ import type {
   ExtensionMessage,
   UserSettings,
 } from '../types';
+import { getBrowser, openExtensionPanel } from '../utils/browserApi';
 import { getDeadlineBadge, sortAssignmentsByDeadline } from '../utils/dateUtils';
 import { DEFAULT_SETTINGS, getAssignments, getSettings } from '../utils/storage';
 
@@ -39,9 +40,11 @@ export const PopupApp: React.FC = () => {
       setAssignments(loadedAssignments);
 
       try {
-        const win = await chrome.windows.getCurrent();
+        const b = await getBrowser();
+        if (!b) return;
+        const win = await b.windows.getCurrent();
         setWindowId(win.id);
-        const res = (await chrome.runtime.sendMessage({
+        const res = (await b.runtime.sendMessage({
           type: 'GET_ACTIVE_TAB_INFO',
         } satisfies ExtensionMessage)) as ActionResponse<ActiveTabInfo>;
         if (res?.ok && res.data) {
@@ -53,19 +56,17 @@ export const PopupApp: React.FC = () => {
     })();
   }, []);
 
-  const openSidePanelSync = () => {
-    if (windowId !== undefined && chrome.sidePanel?.open) {
-      chrome.sidePanel.open({ windowId }).catch(() => {
-        // Ignore if unsupported
-      });
-    }
+  const openPanelSync = () => {
+    void openExtensionPanel(windowId);
   };
 
   const handleSnipArea = async () => {
     setErrorMsg(null);
-    openSidePanelSync();
+    openPanelSync();
     try {
-      const res = (await chrome.runtime.sendMessage({
+      const b = await getBrowser();
+      if (!b) return;
+      const res = (await b.runtime.sendMessage({
         type: 'START_SNIP',
         tabId: activeTab?.tabId,
       } satisfies ExtensionMessage)) as ActionResponse;
@@ -81,9 +82,11 @@ export const PopupApp: React.FC = () => {
 
   const handleFullPageCapture = async () => {
     setErrorMsg(null);
-    openSidePanelSync();
+    openPanelSync();
     try {
-      const res = (await chrome.runtime.sendMessage({
+      const b = await getBrowser();
+      if (!b) return;
+      const res = (await b.runtime.sendMessage({
         type: 'CAPTURE_VISIBLE_TAB',
         tabId: activeTab?.tabId,
         windowId,
@@ -100,27 +103,33 @@ export const PopupApp: React.FC = () => {
 
   const handleUploadPdf = async () => {
     setErrorMsg(null);
-    openSidePanelSync();
-    await chrome.runtime.sendMessage({
-      type: 'REQUEST_PDF_UPLOAD',
-    } satisfies ExtensionMessage);
+    openPanelSync();
+    const b = await getBrowser();
+    if (b) {
+      await b.runtime.sendMessage({
+        type: 'REQUEST_PDF_UPLOAD',
+      } satisfies ExtensionMessage);
+    }
     window.close();
   };
 
   const handleParseActivePdf = async () => {
     if (!activeTab?.url) return;
     setErrorMsg(null);
-    openSidePanelSync();
-    await chrome.runtime.sendMessage({
-      type: 'PARSE_ACTIVE_PDF',
-      pdfUrl: activeTab.url,
-      title: activeTab.title,
-    } satisfies ExtensionMessage);
+    openPanelSync();
+    const b = await getBrowser();
+    if (b) {
+      await b.runtime.sendMessage({
+        type: 'PARSE_ACTIVE_PDF',
+        pdfUrl: activeTab.url,
+        title: activeTab.title,
+      } satisfies ExtensionMessage);
+    }
     window.close();
   };
 
   const handleOpenSidePanel = () => {
-    openSidePanelSync();
+    openPanelSync();
     window.close();
   };
 
@@ -180,7 +189,7 @@ export const PopupApp: React.FC = () => {
         <div className="rounded-xl border border-amber-200 dark:border-amber-800/50 bg-amber-50/80 dark:bg-amber-950/40 px-3 py-2 flex items-start gap-2 text-[11px] text-amber-800 dark:text-amber-200">
           <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600" />
           <span>
-            Chrome restricts screen capture on system pages. Switch to an assignment tab or upload a PDF.
+            This browser restricts screen capture on system pages. Switch to an assignment tab or upload a PDF.
           </span>
         </div>
       )}
