@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import type { Assignment } from '../../types';
+import { normalizeAssignmentOutput } from '../aiClient';
+import {
+  formatMinutes,
+  getDeadlineBadge,
+  sortAssignmentsByDeadline,
+} from '../dateUtils';
+import { assignmentToIcs, assignmentToMarkdown } from '../exporters';
+import { applyBufferMinutes } from '../storage';
+
+const sampleAssignment: Assignment = {
+  id: 'assign-1',
+  assignmentTitle: 'Binary Search Tree Lab',
+  courseOrSubject: 'CS 201',
+  deadline: {
+    rawText: 'Friday, Dec 4 at 11:59 PM',
+    isoDate: '2026-12-04T23:59:00.000Z',
+    confidence: 'high',
+  },
+  totalEstimatedMinutes: 90,
+  summary: 'Implement BST insertion, deletion, and traversal unit tests.',
+  subtasks: [
+    {
+      id: 't1',
+      title: 'Read starter repository and rubric',
+      description: 'Inspect Node struct and test harness.',
+      estimatedMinutes: 20,
+      priority: 'high',
+      completed: true,
+    },
+    {
+      id: 't2',
+      title: 'Implement insert and delete methods',
+      description: 'Handle 0, 1, and 2-child deletion cases.',
+      estimatedMinutes: 70,
+      priority: 'high',
+      completed: false,
+    },
+  ],
+  createdAt: '2026-11-30T08:00:00.000Z',
+  updatedAt: '2026-11-30T08:00:00.000Z',
+  sourceType: 'snip',
+};
+
+describe('dateUtils', () => {
+  it('formats minutes into readable durations', () => {
+    expect(formatMinutes(0)).toBe('0m');
+    expect(formatMinutes(45)).toBe('45m');
+    expect(formatMinutes(60)).toBe('1h');
+    expect(formatMinutes(95)).toBe('1h 35m');
+  });
+
+  it('computes deadline badges accurately', () => {
+    const now = new Date('2026-12-01T12:00:00.000Z');
+    expect(getDeadlineBadge(null, now).tone).toBe('none');
+    expect(getDeadlineBadge('2026-11-30T12:00:00.000Z', now).label).toBe('Overdue by 1d');
+    expect(getDeadlineBadge('2026-12-01T18:00:00.000Z', now).label).toBe('Due in 6h');
+    expect(getDeadlineBadge('2026-12-03T18:00:00.000Z', now).label).toBe('Due in 2 days');
+  });
+
+  it('sorts assignments with nearest deadlines first and null last', () => {
+    const noDeadline: Assignment = {
+      ...sampleAssignment,
+      id: 'a-none',
+      deadline: { rawText: 'Not specified', isoDate: null, confidence: 'low' },
+    };
+    const sooner: Assignment = {
+      ...sampleAssignment,
+      id: 'a-soon',
+      deadline: {
+        rawText: 'Tomorrow',
+        isoDate: '2026-12-01T23:59:00.000Z',
+        confidence: 'high',
+      },
+    };
+    const sorted = sortAssignmentsByDeadline([noDeadline, sampleAssignment, sooner]);
+    expect(sorted.map((a) => a.id)).toEqual(['a-soon', 'assign-1', 'a-none']);
+  });
+});
+
+describe('exporters', () => {
+  it('exports Markdown with buffer applied', () => {
+    const md = assignmentToMarkdown(sampleAssignment, 1.25);
+    expect(md).toContain('# Binary Search Tree Lab');
+    expect(md).toContain('- [x] **Read starter repository and rubric** (25m)');
+    expect(md).toContain('- [ ] **Implement insert and delete methods** (1h 28m)');
+  });
+
+  it('exports valid RFC 5545 ICS calendar with deadline and study blocks', () => {
+    const now = new Date('2026-11-30T10:00:00.000Z');
+    const ics = assignmentToIcs(sampleAssignment, 1.0, now);
+    expect(ics).toContain('BEGIN:VCALENDAR');
+    expect(ics).toContain('SUMMARY:DUE: [CS 201] Binary Search Tree Lab');
+    expect(ics).toContain('SUMMARY:Study: [CS 201] Implement insert and delete methods');
+    expect(ics).toContain('END:VCALENDAR');
+  });
+});
+
+describe('aiClient normalization & buffer', () => {
+  it('normalizes partial AI output with safe defaults', () => {
+    const normalized = normalizeAssignmentOutput({
+      assignmentTitle: 'Essay Outline',
+      courseOrSubject: null,
+      deadline: { rawText: 'Not specified', isoDate: null, confidence: 'low' },
+      totalEstimatedMinutes: 0,
+      summary: 'Draft an analytical essay outline.',
+      subtasks: [
+        {
+          id: '1',
+          title: 'Choose thesis statement',
+          description: 'Pick one primary text.',
+          estimatedMinutes: 30,
+          priority: 'high',
+          completed: true, // AI should always start subtasks unchecked
+        },
+      ],
+    });
+    expect(normalized.deadline.isoDate).toBeNull();
+    expect(normalized.totalEstimatedMinutes).toBe(30);
+    expect(normalized.subtasks[0].completed).toBe(false);
+  });
+
+  it('applies buffer multipliers cleanly', () => {
+    expect(applyBufferMinutes(40, 1.0)).toBe(40);
+    expect(applyBufferMinutes(40, 1.25)).toBe(50);
+    expect(applyBufferMinutes(40, 1.5)).toBe(60);
+  });
+});

@@ -1,0 +1,267 @@
+import React, { useState } from 'react';
+import { Eye, EyeOff, KeyRound, Moon, Monitor, Sun, X, Check } from 'lucide-react';
+import type { AIProvider, BufferMultiplier, ThemeMode, UserSettings } from '../types';
+
+interface SettingsModalProps {
+  isOpen: boolean;
+  settings: UserSettings;
+  onSave: (next: UserSettings) => Promise<void>;
+  onClose: () => void;
+}
+
+const PROVIDER_MODELS: Record<AIProvider, Array<{ value: string; label: string }>> = {
+  gemini: [
+    { value: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Fast & Multimodal)' },
+    { value: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (Deep Reasoning)' },
+  ],
+  openai: [
+    { value: 'gpt-4o-mini', label: 'GPT-4o Mini (Fast & Cost-Effective)' },
+    { value: 'gpt-4o', label: 'GPT-4o (High Accuracy)' },
+  ],
+};
+
+const BUFFER_OPTIONS: Array<{ value: BufferMultiplier; label: string; hint: string }> = [
+  { value: 1.0, label: '1.0x', hint: 'Exact AI estimate' },
+  { value: 1.25, label: '1.25x', hint: '+25% realistic buffer' },
+  { value: 1.5, label: '1.5x', hint: '+50% generous buffer' },
+];
+
+export const SettingsModal: React.FC<SettingsModalProps> = ({
+  isOpen,
+  settings,
+  onSave,
+  onClose,
+}) => {
+  const [draft, setDraft] = useState<UserSettings>(settings);
+  const [showKey, setShowKey] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  if (!isOpen) return null;
+
+  const activeKey = draft.apiKeys[draft.provider];
+  const activeModel = draft.models[draft.provider];
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await onSave(draft);
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="settings-title"
+    >
+      <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+          <div>
+            <h2
+              id="settings-title"
+              className="text-base font-semibold text-slate-900 dark:text-slate-100"
+            >
+              Settings
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              AI provider, study buffer & appearance
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            aria-label="Close settings"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-5 space-y-5 max-h-[80vh] overflow-y-auto">
+          {/* AI Provider */}
+          <div className="space-y-2">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              AI Provider
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {(['gemini', 'openai'] as AIProvider[]).map((provider) => {
+                const selected = draft.provider === provider;
+                return (
+                  <button
+                    key={provider}
+                    type="button"
+                    onClick={() => setDraft({ ...draft, provider })}
+                    className={`px-3 py-2.5 rounded-xl border text-left transition-all ${
+                      selected
+                        ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 ring-1 ring-indigo-500/30'
+                        : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    <div className="text-sm font-semibold">
+                      {provider === 'gemini' ? 'Google Gemini' : 'OpenAI'}
+                    </div>
+                    <div className="text-[11px] opacity-75">
+                      {provider === 'gemini' ? 'gemini-2.5-flash' : 'gpt-4o / 4o-mini'}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Model Selector */}
+          <div className="space-y-1.5">
+            <label
+              htmlFor="model-select"
+              className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400"
+            >
+              Model
+            </label>
+            <select
+              id="model-select"
+              value={activeModel}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  models: { ...draft.models, [draft.provider]: e.target.value },
+                })
+              }
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              {PROVIDER_MODELS[draft.provider].map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* API Key */}
+          <div className="space-y-1.5">
+            <label
+              htmlFor="api-key-input"
+              className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400"
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+              {draft.provider === 'gemini' ? 'Gemini API Key' : 'OpenAI API Key'}
+            </label>
+            <div className="relative">
+              <input
+                id="api-key-input"
+                type={showKey ? 'text' : 'password'}
+                value={activeKey}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    apiKeys: { ...draft.apiKeys, [draft.provider]: e.target.value },
+                  })
+                }
+                placeholder={
+                  draft.provider === 'gemini' ? 'AIzaSy...' : 'sk-proj-...'
+                }
+                autoComplete="off"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-3 pr-10 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+              <button
+                type="button"
+                onClick={() => setShowKey((prev) => !prev)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                aria-label={showKey ? 'Hide API key' : 'Show API key'}
+              >
+                {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Stored locally on your device via <code className="font-mono">chrome.storage.local</code>.
+            </p>
+          </div>
+
+          {/* Study Buffer Multiplier */}
+          <div className="space-y-2">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Study Session Buffer Multiplier
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              {BUFFER_OPTIONS.map((opt) => {
+                const selected = draft.bufferMultiplier === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setDraft({ ...draft, bufferMultiplier: opt.value })}
+                    className={`p-2.5 rounded-xl border text-center transition-all ${
+                      selected
+                        ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
+                        : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    <div className="text-sm font-bold">{opt.label}</div>
+                    <div className="text-[10px] opacity-75 leading-tight mt-0.5">
+                      {opt.hint}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Theme */}
+          <div className="space-y-2">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Theme
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { value: 'system', label: 'System', Icon: Monitor },
+                  { value: 'light', label: 'Light', Icon: Sun },
+                  { value: 'dark', label: 'Dark', Icon: Moon },
+                ] as Array<{ value: ThemeMode; label: string; Icon: React.FC<{ className?: string }> }>
+              ).map(({ value, label, Icon }) => {
+                const selected = draft.theme === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setDraft({ ...draft, theme: value })}
+                    className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border text-xs font-medium transition-all ${
+                      selected
+                        ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300'
+                        : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3.5 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm disabled:opacity-60 transition-colors"
+            >
+              <Check className="w-3.5 h-3.5" />
+              {saving ? 'Saving...' : 'Save Settings'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};

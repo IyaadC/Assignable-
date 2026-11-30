@@ -1,0 +1,134 @@
+import type {
+  Assignment,
+  BufferMultiplier,
+  PendingIngestion,
+  UserSettings,
+} from '../types';
+
+export const STORAGE_KEYS = {
+  ASSIGNMENTS: 'assignable_assignments',
+  SETTINGS: 'assignable_settings',
+  PENDING_INGESTION: 'assignable_pending_ingestion',
+  SELECTED_ASSIGNMENT_ID: 'assignable_selected_id',
+} as const;
+
+export const DEFAULT_SETTINGS: UserSettings = {
+  provider: 'gemini',
+  apiKeys: {
+    gemini: '',
+    openai: '',
+  },
+  models: {
+    gemini: 'gemini-2.5-flash',
+    openai: 'gpt-4o-mini',
+  },
+  bufferMultiplier: 1.0,
+  theme: 'system',
+};
+
+const memoryFallback = new Map<string, unknown>();
+
+function hasChromeStorage(): boolean {
+  return typeof chrome !== 'undefined' && Boolean(chrome.storage?.local);
+}
+
+async function storageGet<T>(key: string): Promise<T | undefined> {
+  if (hasChromeStorage()) {
+    const result = await chrome.storage.local.get(key);
+    return result[key] as T | undefined;
+  }
+  return memoryFallback.get(key) as T | undefined;
+}
+
+async function storageSet(values: Record<string, unknown>): Promise<void> {
+  if (hasChromeStorage()) {
+    await chrome.storage.local.set(values);
+    return;
+  }
+  for (const [k, v] of Object.entries(values)) {
+    memoryFallback.set(k, v);
+  }
+}
+
+async function storageRemove(key: string): Promise<void> {
+  if (hasChromeStorage()) {
+    await chrome.storage.local.remove(key);
+    return;
+  }
+  memoryFallback.delete(key);
+}
+
+export async function getAssignments(): Promise<Assignment[]> {
+  const stored = await storageGet<Assignment[]>(STORAGE_KEYS.ASSIGNMENTS);
+  if (!Array.isArray(stored)) return [];
+  return stored;
+}
+
+export async function saveAssignments(assignments: Assignment[]): Promise<void> {
+  await storageSet({ [STORAGE_KEYS.ASSIGNMENTS]: assignments });
+}
+
+export async function upsertAssignment(assignment: Assignment): Promise<Assignment[]> {
+  const existing = await getAssignments();
+  const idx = existing.findIndex((a) => a.id === assignment.id);
+  const next =
+    idx >= 0
+      ? existing.map((a, i) => (i === idx ? assignment : a))
+      : [assignment, ...existing];
+  await saveAssignments(next);
+  return next;
+}
+
+export async function deleteAssignment(id: string): Promise<Assignment[]> {
+  const existing = await getAssignments();
+  const next = existing.filter((a) => a.id !== id);
+  await saveAssignments(next);
+  return next;
+}
+
+export async function getSettings(): Promise<UserSettings> {
+  const stored = await storageGet<Partial<UserSettings>>(STORAGE_KEYS.SETTINGS);
+  if (!stored) return structuredClone(DEFAULT_SETTINGS);
+  return {
+    provider: stored.provider ?? DEFAULT_SETTINGS.provider,
+    apiKeys: {
+      gemini: stored.apiKeys?.gemini ?? '',
+      openai: stored.apiKeys?.openai ?? '',
+    },
+    models: {
+      gemini: stored.models?.gemini ?? DEFAULT_SETTINGS.models.gemini,
+      openai: stored.models?.openai ?? DEFAULT_SETTINGS.models.openai,
+    },
+    bufferMultiplier: stored.bufferMultiplier ?? DEFAULT_SETTINGS.bufferMultiplier,
+    theme: stored.theme ?? DEFAULT_SETTINGS.theme,
+  };
+}
+
+export async function saveSettings(settings: UserSettings): Promise<void> {
+  await storageSet({ [STORAGE_KEYS.SETTINGS]: settings });
+}
+
+export async function getPendingIngestion(): Promise<PendingIngestion | null> {
+  const stored = await storageGet<PendingIngestion>(STORAGE_KEYS.PENDING_INGESTION);
+  return stored ?? null;
+}
+
+export async function consumePendingIngestion(): Promise<PendingIngestion | null> {
+  const pending = await getPendingIngestion();
+  if (pending) {
+    await storageRemove(STORAGE_KEYS.PENDING_INGESTION);
+  }
+  return pending;
+}
+
+export async function clearPendingIngestion(): Promise<void> {
+  await storageRemove(STORAGE_KEYS.PENDING_INGESTION);
+}
+
+export function applyBufferMinutes(
+  minutes: number,
+  multiplier: BufferMultiplier,
+): number {
+  const safe = Number.isFinite(minutes) && minutes > 0 ? minutes : 0;
+  return Math.round(safe * multiplier);
+}
