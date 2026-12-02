@@ -6,6 +6,7 @@ import {
   Crop,
   FileText,
   FileUp,
+  Layers,
   Moon,
   Settings as SettingsIcon,
   Sparkles,
@@ -14,8 +15,13 @@ import {
 import { AssignmentCard } from '../components/AssignmentCard';
 import { AssignmentDetailView } from '../components/AssignmentDetailView';
 import { BrandMark } from '../components/BrandMark';
+import {
+  DocumentDropzone,
+  type SelectedDocumentFile,
+} from '../components/DocumentDropzone';
+import { DocumentSelectorCard } from '../components/DocumentSelectorCard';
 import { LoadingSkeleton } from '../components/LoadingSkeleton';
-import { PdfDropzone } from '../components/PdfDropzone';
+import { MultiCaptureTray } from '../components/MultiCaptureTray';
 import { SettingsModal } from '../components/SettingsModal';
 import { useTheme } from '../hooks/useTheme';
 import type {
@@ -23,7 +29,9 @@ import type {
   ActiveTabInfo,
   Assignment,
   ExtensionMessage,
+  InspectedPage,
   PendingIngestion,
+  QueuedShot,
   UserSettings,
 } from '../types';
 import {
@@ -33,27 +41,60 @@ import {
 } from '../utils/aiClient';
 import { getBrowser } from '../utils/browserApi';
 import { sortAssignmentsByDeadline } from '../utils/dateUtils';
-import { extractPdfContent, fetchPdfArrayBuffer } from '../utils/pdfParser';
+import {
+  extractDocxSelectedSections,
+  inspectDocxDocument,
+  type InspectedDocxResult,
+} from '../utils/docxParser';
+import { stitchImagesVertically } from '../utils/imageStitcher';
+import {
+  extractPdfSelectedPages,
+  fetchPdfArrayBuffer,
+  inspectPdfDocument,
+} from '../utils/pdfParser';
 import { groupSubtasksForDisplay } from '../utils/subtaskGrouping';
 import {
   clearPendingIngestion,
+  clearQueuedShots,
   consumePendingIngestion,
   DEFAULT_SETTINGS,
   deleteAssignment,
   getAssignments,
+  getMultiCaptureMode,
+  getQueuedShots,
   getSettings,
+  saveQueuedShots,
   saveSettings,
+  setMultiCaptureMode,
   STORAGE_KEYS,
   upsertAssignment,
 } from '../utils/storage';
+
+type StagedDocument =
+  | {
+      kind: 'pdf';
+      fileName: string;
+      buffer: ArrayBuffer;
+      pageCount: number;
+      pages: InspectedPage[];
+    }
+  | {
+      kind: 'docx';
+      fileName: string;
+      inspected: InspectedDocxResult;
+    };
 
 export const SidePanelApp: React.FC = () => {
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [showPdfDropzone, setShowPdfDropzone] = useState(false);
+  const [showDocDropzone, setShowDocDropzone] = useState(false);
+  const [stagedDoc, setStagedDoc] = useState<StagedDocument | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTabInfo | null>(null);
+
+  const [multiCaptureMode, setMultiCaptureModeState] = useState(false);
+  const [queuedShots, setQueuedShots] = useState<QueuedShot[]>([]);
 
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisStage, setAnalysisStage] = useState('');
@@ -114,60 +155,37 @@ export const SidePanelApp: React.FC = () => {
     }
   }, []);
 
-  const runAnalysisFromPdfBuffer = useCallback(
+  const stagePdfBufferForSelection = useCallback(
     async (
       buffer: ArrayBuffer,
-      sourceLabel: string,
+      fileName: string,
       existingRun?: { runId: number; controller: AbortController },
     ) => {
       const { runId, controller } = existingRun ?? beginAnalysisRun();
       setErrorMsg(null);
       setIsAnalyzing(true);
       setPreviewImageUrl(null);
-      setAnalysisStage('Extracting text and structure from PDF...');
+      setAnalysisStage('Inspecting PDF pages...');
 
       try {
-        const extracted = await extractPdfContent(buffer, {
+        const inspected = await inspectPdfDocument(buffer, {
           signal: controller.signal,
         });
         if (runId !== analysisRunIdRef.current) return;
 
-        setAnalysisStage(
-          extracted.usedOcrFallback
-            ? `Rendered ${extracted.renderedPages.length} scanned page(s) — analyzing with AI...`
-            : `Extracted ${extracted.pageCount} page(s) — breaking down tasks with AI...`,
-        );
-
-        const aiResult = await analyzeAssignmentWithAI(
-          {
-            text: extracted.text || undefined,
-            images: extracted.renderedPages,
-            sourceLabel,
-          },
-          settingsRef.current,
-          controller.signal,
-        );
-        if (runId !== analysisRunIdRef.current) return;
-
-        const nowIso = new Date().toISOString();
-        const created: Assignment = {
-          ...aiResult,
-          id: crypto.randomUUID(),
-          createdAt: nowIso,
-          updatedAt: nowIso,
-          sourceType: 'pdf',
-          sourceLabel,
-        };
-
-        const nextList = await upsertAssignment(created);
-        if (runId !== analysisRunIdRef.current) return;
-        setAssignments(nextList);
-        setSelectedId(created.id);
-        setShowPdfDropzone(false);
+        setSelectedId(null);
+        setShowDocDropzone(false);
+        setStagedDoc({
+          kind: 'pdf',
+          fileName,
+          buffer,
+          pageCount: inspected.pageCount,
+          pages: inspected.pages,
+        });
       } catch (err) {
         if (isAbortError(err) || runId !== analysisRunIdRef.current) return;
         setErrorMsg(
-          err instanceof Error ? err.message : 'Failed to parse and analyze PDF.',
+          err instanceof Error ? err.message : 'Failed to inspect PDF document.',
         );
       } finally {
         if (runId === analysisRunIdRef.current) {
@@ -180,6 +198,120 @@ export const SidePanelApp: React.FC = () => {
     [beginAnalysisRun],
   );
 
+  const stageDocxBufferForSelection = useCallback(
+    async (buffer: ArrayBuffer, fileName: string) => {
+      const { runId, controller } = beginAnalysisRun();
+      setErrorMsg(null);
+      setIsAnalyzing(true);
+      setPreviewImageUrl(null);
+      setAnalysisStage('Inspecting Word document sections...');
+
+      try {
+        const inspected = await inspectDocxDocument(buffer, controller.signal);
+        if (runId !== analysisRunIdRef.current) return;
+
+        setSelectedId(null);
+        setShowDocDropzone(false);
+        setStagedDoc({
+          kind: 'docx',
+          fileName,
+          inspected,
+        });
+      } catch (err) {
+        if (isAbortError(err) || runId !== analysisRunIdRef.current) return;
+        setErrorMsg(
+          err instanceof Error ? err.message : 'Failed to parse Word (.docx) document.',
+        );
+      } finally {
+        if (runId === analysisRunIdRef.current) {
+          analysisAbortRef.current = null;
+          setIsAnalyzing(false);
+          setAnalysisStage('');
+        }
+      }
+    },
+    [beginAnalysisRun],
+  );
+
+  const handleAnalyzeSelectedPages = async (selectedPages: number[]) => {
+    if (!stagedDoc) return;
+    const activeDoc = stagedDoc;
+    const { runId, controller } = beginAnalysisRun();
+
+    setErrorMsg(null);
+    setStagedDoc(null);
+    setIsAnalyzing(true);
+    setPreviewImageUrl(null);
+
+    try {
+      let text: string | undefined;
+      let images: string[] = [];
+
+      if (activeDoc.kind === 'pdf') {
+        setAnalysisStage(
+          `Extracting ${selectedPages.length} selected PDF page(s)...`,
+        );
+        const extracted = await extractPdfSelectedPages(
+          activeDoc.buffer,
+          selectedPages,
+          { signal: controller.signal },
+        );
+        if (runId !== analysisRunIdRef.current) return;
+
+        text = extracted.text || undefined;
+        images = extracted.renderedPages;
+        setAnalysisStage(
+          extracted.usedOcrFallback
+            ? `Rendered ${extracted.renderedPages.length} scanned page(s) — analyzing with AI...`
+            : `Extracted ${extracted.pageCount} page(s) — breaking down tasks with AI...`,
+        );
+      } else {
+        setAnalysisStage(
+          `Extracting ${selectedPages.length} selected Word section(s)...`,
+        );
+        text = extractDocxSelectedSections(activeDoc.inspected, selectedPages);
+        setAnalysisStage('Breaking down selected Word sections with AI...');
+      }
+
+      const aiResult = await analyzeAssignmentWithAI(
+        {
+          text,
+          images,
+          sourceLabel: `${activeDoc.fileName} (pages: ${selectedPages.join(', ')})`,
+        },
+        settingsRef.current,
+        controller.signal,
+      );
+      if (runId !== analysisRunIdRef.current) return;
+
+      const nowIso = new Date().toISOString();
+      const created: Assignment = {
+        ...aiResult,
+        id: crypto.randomUUID(),
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        sourceType: activeDoc.kind,
+        sourceLabel: activeDoc.fileName,
+      };
+
+      const nextList = await upsertAssignment(created);
+      if (runId !== analysisRunIdRef.current) return;
+      setAssignments(nextList);
+      setSelectedId(created.id);
+    } catch (err) {
+      if (isAbortError(err) || runId !== analysisRunIdRef.current) return;
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Failed to analyze selected pages.',
+      );
+    } finally {
+      if (runId === analysisRunIdRef.current) {
+        analysisAbortRef.current = null;
+        setIsAnalyzing(false);
+        setAnalysisStage('');
+      }
+    }
+  };
+
   const handlePendingIngestion = useCallback(
     async (ingestion: PendingIngestion) => {
       if (processedIdsRef.current.has(ingestion.id)) return;
@@ -188,7 +320,8 @@ export const SidePanelApp: React.FC = () => {
 
       if (ingestion.kind === 'open-pdf-upload') {
         setSelectedId(null);
-        setShowPdfDropzone(true);
+        setStagedDoc(null);
+        setShowDocDropzone(true);
         setErrorMsg(null);
         return;
       }
@@ -204,7 +337,7 @@ export const SidePanelApp: React.FC = () => {
             run.controller.signal,
           );
           if (run.runId !== analysisRunIdRef.current) return;
-          await runAnalysisFromPdfBuffer(
+          await stagePdfBufferForSelection(
             buffer,
             ingestion.sourceTitle || ingestion.pdfUrl,
             run,
@@ -224,7 +357,8 @@ export const SidePanelApp: React.FC = () => {
       if (ingestion.kind === 'image') {
         const { runId, controller } = beginAnalysisRun();
         setErrorMsg(null);
-        setShowPdfDropzone(false);
+        setShowDocDropzone(false);
+        setStagedDoc(null);
         setIsAnalyzing(true);
         setPreviewImageUrl(ingestion.imageDataUrl);
         setAnalysisStage('Extracting deadline & subtasks via multimodal AI...');
@@ -271,7 +405,7 @@ export const SidePanelApp: React.FC = () => {
         }
       }
     },
-    [beginAnalysisRun, runAnalysisFromPdfBuffer],
+    [beginAnalysisRun, stagePdfBufferForSelection],
   );
 
   useEffect(() => {
@@ -282,6 +416,9 @@ export const SidePanelApp: React.FC = () => {
       const message = rawMessage as ExtensionMessage;
       if (message?.type === 'PENDING_INGESTION_READY') {
         void handlePendingIngestion(message.ingestion);
+      } else if (message?.type === 'QUEUE_UPDATED') {
+        setSelectedId(null);
+        setQueuedShots(message.shots);
       }
     };
 
@@ -305,18 +442,32 @@ export const SidePanelApp: React.FC = () => {
       if (changes[STORAGE_KEYS.SETTINGS]?.newValue) {
         setSettings(changes[STORAGE_KEYS.SETTINGS].newValue as UserSettings);
       }
+      if (changes[STORAGE_KEYS.MULTI_CAPTURE_MODE]) {
+        setMultiCaptureModeState(
+          Boolean(changes[STORAGE_KEYS.MULTI_CAPTURE_MODE].newValue),
+        );
+      }
+      if (changes[STORAGE_KEYS.QUEUED_SHOTS]) {
+        const next = changes[STORAGE_KEYS.QUEUED_SHOTS].newValue;
+        setQueuedShots(Array.isArray(next) ? (next as QueuedShot[]) : []);
+      }
     };
 
     void (async () => {
-      const [loadedAssignments, loadedSettings, b] = await Promise.all([
-        getAssignments(),
-        getSettings(),
-        getBrowser(),
-      ]);
+      const [loadedAssignments, loadedSettings, multiMode, shots, b] =
+        await Promise.all([
+          getAssignments(),
+          getSettings(),
+          getMultiCaptureMode(),
+          getQueuedShots(),
+          getBrowser(),
+        ]);
       if (!mounted) return;
       setAssignments(loadedAssignments);
       setSettings(loadedSettings);
       settingsRef.current = loadedSettings;
+      setMultiCaptureModeState(multiMode);
+      setQueuedShots(shots);
 
       if (b) {
         b.runtime.onMessage.addListener(onMessage);
@@ -345,6 +496,16 @@ export const SidePanelApp: React.FC = () => {
     };
   }, [handlePendingIngestion, refreshActiveTabInfo]);
 
+  const handleToggleMultiCapture = async () => {
+    const next = !multiCaptureMode;
+    setMultiCaptureModeState(next);
+    await setMultiCaptureMode(next);
+    if (next) {
+      setSelectedId(null);
+      setShowDocDropzone(false);
+    }
+  };
+
   const handleCaptureTab = async () => {
     setErrorMsg(null);
     try {
@@ -352,9 +513,12 @@ export const SidePanelApp: React.FC = () => {
       if (!b) return;
       const res = (await b.runtime.sendMessage({
         type: 'CAPTURE_VISIBLE_TAB',
-      } satisfies ExtensionMessage)) as ActionResponse<PendingIngestion>;
+      } satisfies ExtensionMessage)) as ActionResponse<PendingIngestion | QueuedShot[]>;
       if (!res?.ok) {
         setErrorMsg(res?.error || 'Could not capture the visible tab.');
+      } else if (Array.isArray(res.data)) {
+        setSelectedId(null);
+        setQueuedShots(res.data);
       } else if (res.data) {
         await handlePendingIngestion(res.data);
       }
@@ -379,6 +543,106 @@ export const SidePanelApp: React.FC = () => {
     }
   };
 
+  const handleRemoveQueuedShot = async (id: string) => {
+    const next = queuedShots.filter((s) => s.id !== id);
+    setQueuedShots(next);
+    await saveQueuedShots(next);
+  };
+
+  const handleMoveQueuedShot = async (fromIdx: number, toIdx: number) => {
+    if (toIdx < 0 || toIdx >= queuedShots.length || fromIdx === toIdx) return;
+    const next = [...queuedShots];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    setQueuedShots(next);
+    await saveQueuedShots(next);
+  };
+
+  const handleClearQueuedShots = async () => {
+    setQueuedShots([]);
+    await clearQueuedShots();
+  };
+
+  const handleAnalyzeStitchedShots = async () => {
+    if (queuedShots.length === 0) return;
+    const { runId, controller } = beginAnalysisRun();
+    const shotsSnapshot = [...queuedShots];
+
+    setErrorMsg(null);
+    setIsAnalyzing(true);
+    setAnalysisStage(
+      shotsSnapshot.length > 1
+        ? `Stitching ${shotsSnapshot.length} captured shots...`
+        : 'Preparing captured image...',
+    );
+
+    try {
+      const stitched = await stitchImagesVertically(
+        shotsSnapshot.map((s) => s.imageDataUrl),
+      );
+      if (runId !== analysisRunIdRef.current) return;
+
+      setPreviewImageUrl(stitched.stitchedDataUrl);
+      setAnalysisStage(
+        shotsSnapshot.length > 1
+          ? `Analyzing stitched ${shotsSnapshot.length}-shot prompt via multimodal AI...`
+          : 'Extracting deadline & subtasks via multimodal AI...',
+      );
+
+      const firstLabel =
+        shotsSnapshot[0].sourceTitle || shotsSnapshot[0].sourceUrl;
+      const aiResult = await analyzeAssignmentWithAI(
+        {
+          images: [stitched.stitchedDataUrl],
+          sourceLabel: firstLabel
+            ? `${firstLabel} (${shotsSnapshot.length} stitched shots)`
+            : `${shotsSnapshot.length} stitched shots`,
+        },
+        settingsRef.current,
+        controller.signal,
+      );
+      if (runId !== analysisRunIdRef.current) return;
+
+      const nowIso = new Date().toISOString();
+      const created: Assignment = {
+        ...aiResult,
+        id: crypto.randomUUID(),
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        sourceType:
+          shotsSnapshot.length > 1
+            ? 'multi-capture'
+            : shotsSnapshot[0].sourceType,
+        sourceLabel: firstLabel,
+      };
+
+      const nextList = await upsertAssignment(created);
+      if (runId !== analysisRunIdRef.current) return;
+      setAssignments(nextList);
+      setSelectedId(created.id);
+      setQueuedShots([]);
+      await clearQueuedShots();
+      if (multiCaptureMode) {
+        setMultiCaptureModeState(false);
+        await setMultiCaptureMode(false);
+      }
+    } catch (err) {
+      if (isAbortError(err) || runId !== analysisRunIdRef.current) return;
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Failed to stitch and analyze captured shots.',
+      );
+    } finally {
+      if (runId === analysisRunIdRef.current) {
+        analysisAbortRef.current = null;
+        setIsAnalyzing(false);
+        setAnalysisStage('');
+        setPreviewImageUrl(null);
+      }
+    }
+  };
+
   const handleParseActivePdf = async () => {
     if (!activeTab?.url) return;
     await handlePendingIngestion({
@@ -390,9 +654,13 @@ export const SidePanelApp: React.FC = () => {
     });
   };
 
-  const handleFileSelected = async (file: File) => {
+  const handleFileSelected = async ({ file, kind }: SelectedDocumentFile) => {
     const buffer = await file.arrayBuffer();
-    await runAnalysisFromPdfBuffer(buffer, file.name);
+    if (kind === 'pdf') {
+      await stagePdfBufferForSelection(buffer, file.name);
+    } else {
+      await stageDocxBufferForSelection(buffer, file.name);
+    }
   };
 
   const handleUpdateAssignment = async (updated: Assignment) => {
@@ -469,6 +737,11 @@ export const SidePanelApp: React.FC = () => {
     const nextTheme = settings.theme === 'dark' ? 'light' : 'dark';
     await handleSaveSettings({ ...settings, theme: nextTheme });
   };
+
+  const showMultiTray =
+    !isAnalyzing &&
+    !selectedAssignment &&
+    (multiCaptureMode || queuedShots.length > 0);
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
@@ -553,16 +826,49 @@ export const SidePanelApp: React.FC = () => {
             disabled={isAnalyzing}
             onClick={() => {
               setSelectedId(null);
-              setShowPdfDropzone((v) => !v);
+              setStagedDoc(null);
+              setShowDocDropzone((v) => !v);
             }}
             className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl border text-xs font-medium transition-colors ${
-              showPdfDropzone
+              showDocDropzone
                 ? 'border-brand-500 bg-brand-50 dark:bg-brand-900/35 text-brand-800 dark:text-brand-300'
                 : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:border-brand-500 dark:hover:border-brand-400 text-slate-700 dark:text-slate-200'
             }`}
           >
             <FileUp className="w-3.5 h-3.5" />
-            PDF
+            PDF / Word
+          </button>
+        </div>
+
+        {/* Multi-Shot Mode Toggle */}
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            disabled={isAnalyzing}
+            onClick={() => void handleToggleMultiCapture()}
+            className={`w-full inline-flex items-center justify-between px-3 py-1.5 rounded-lg border text-[11px] font-medium transition-colors ${
+              multiCaptureMode || queuedShots.length > 0
+                ? 'border-brand-500/60 bg-brand-50 dark:bg-brand-900/35 text-brand-900 dark:text-brand-200'
+                : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 text-slate-600 dark:text-slate-300 hover:border-brand-400'
+            }`}
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <Layers className="w-3.5 h-3.5 text-brand-700 dark:text-brand-400" />
+              <span>Multi-Shot Stitcher</span>
+            </span>
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                multiCaptureMode || queuedShots.length > 0
+                  ? 'bg-brand-400 text-slate-950'
+                  : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              {queuedShots.length > 0
+                ? `${queuedShots.length} queued`
+                : multiCaptureMode
+                  ? 'ON'
+                  : 'OFF'}
+            </span>
           </button>
         </div>
       </header>
@@ -607,7 +913,7 @@ export const SidePanelApp: React.FC = () => {
               onClick={() => void handleParseActivePdf()}
               className="shrink-0 px-3 py-1.5 rounded-lg bg-brand-400 hover:bg-brand-500 text-slate-950 text-[11px] font-bold shadow-sm transition-colors"
             >
-              Parse Current PDF
+              Select Pages
             </button>
           </div>
         )}
@@ -647,11 +953,45 @@ export const SidePanelApp: React.FC = () => {
           />
         )}
 
-        {/* PDF Dropzone */}
-        {showPdfDropzone && !isAnalyzing && (
-          <PdfDropzone
-            onFileSelected={(file) => void handleFileSelected(file)}
-            onClose={() => setShowPdfDropzone(false)}
+        {/* Multi-Shot Capture Stitcher Tray */}
+        {showMultiTray && (
+          <MultiCaptureTray
+            shots={queuedShots}
+            isRestrictedTab={Boolean(activeTab?.isRestricted)}
+            onSnipNext={() => void handleStartSnip()}
+            onCaptureNext={() => void handleCaptureTab()}
+            onRemoveShot={(id) => void handleRemoveQueuedShot(id)}
+            onMoveShot={(fromIdx, toIdx) => void handleMoveQueuedShot(fromIdx, toIdx)}
+            onClearAll={() => void handleClearQueuedShots()}
+            onAnalyzeStitched={() => void handleAnalyzeStitchedShots()}
+          />
+        )}
+
+        {/* Document Dropzone (PDF & Word .docx) */}
+        {showDocDropzone && !isAnalyzing && (
+          <DocumentDropzone
+            onFileSelected={(selected) => void handleFileSelected(selected)}
+            onClose={() => setShowDocDropzone(false)}
+          />
+        )}
+
+        {/* Page / Section Selector Card */}
+        {stagedDoc && !isAnalyzing && (
+          <DocumentSelectorCard
+            fileName={stagedDoc.fileName}
+            docType={stagedDoc.kind}
+            totalPages={
+              stagedDoc.kind === 'pdf'
+                ? stagedDoc.pageCount
+                : stagedDoc.inspected.pageCount
+            }
+            pages={
+              stagedDoc.kind === 'pdf'
+                ? stagedDoc.pages
+                : stagedDoc.inspected.pages
+            }
+            onAnalyzeSelected={(pages) => void handleAnalyzeSelectedPages(pages)}
+            onCancel={() => setStagedDoc(null)}
           />
         )}
 
@@ -678,7 +1018,11 @@ export const SidePanelApp: React.FC = () => {
               )}
             </div>
 
-            {sortedAssignments.length === 0 && !isAnalyzing && !showPdfDropzone ? (
+            {sortedAssignments.length === 0 &&
+            !isAnalyzing &&
+            !showDocDropzone &&
+            !stagedDoc &&
+            !showMultiTray ? (
               <div className="rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 bg-white/60 dark:bg-slate-900/40 p-6 text-center space-y-3">
                 <div className="mx-auto w-11 h-11 rounded-2xl bg-brand-100 dark:bg-brand-900/40 flex items-center justify-center text-brand-700 dark:text-brand-400">
                   <Sparkles className="w-5 h-5" />
@@ -688,7 +1032,7 @@ export const SidePanelApp: React.FC = () => {
                     Turn any prompt into an action plan
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed max-w-xs mx-auto">
-                    Snip an assignment from Canvas, Blackboard, or Notion, capture the visible page, or drop a syllabus PDF.
+                    Snip a single region, stitch 2–3+ shots of a long page, or upload a PDF / Word document and select specific pages.
                   </p>
                 </div>
                 <div className="pt-1 flex items-center justify-center gap-2">
@@ -703,11 +1047,11 @@ export const SidePanelApp: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setShowPdfDropzone(true)}
+                    onClick={() => setShowDocDropzone(true)}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200"
                   >
                     <FileUp className="w-3.5 h-3.5" />
-                    Upload PDF
+                    PDF / Word
                   </button>
                 </div>
               </div>

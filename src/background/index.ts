@@ -4,11 +4,14 @@ import type {
   ActiveTabInfo,
   ExtensionMessage,
   PendingIngestion,
+  QueuedShot,
   SnipRect,
 } from '../types';
 
 const PENDING_INGESTION_KEY = 'assignable_pending_ingestion';
 const ACTIVE_SNIP_CONTEXT_KEY = 'assignable_active_snip_context';
+const MULTI_CAPTURE_MODE_KEY = 'assignable_multi_capture_mode';
+const QUEUED_SHOTS_KEY = 'assignable_queued_shots';
 
 interface ActiveSnipContext {
   tabId: number;
@@ -128,6 +131,47 @@ async function publishPendingIngestion(ingestion: PendingIngestion): Promise<voi
   }
 }
 
+async function routeCapturedImage(shot: QueuedShot): Promise<{
+  queued: boolean;
+  ingestion?: PendingIngestion;
+  shots?: QueuedShot[];
+}> {
+  const data = await browser.storage.local.get([
+    MULTI_CAPTURE_MODE_KEY,
+    QUEUED_SHOTS_KEY,
+  ]);
+  const multiMode = Boolean(data[MULTI_CAPTURE_MODE_KEY]);
+  const existingShots = Array.isArray(data[QUEUED_SHOTS_KEY])
+    ? (data[QUEUED_SHOTS_KEY] as QueuedShot[])
+    : [];
+
+  if (multiMode || existingShots.length > 0) {
+    const nextShots = [...existingShots, shot];
+    await browser.storage.local.set({ [QUEUED_SHOTS_KEY]: nextShots });
+    try {
+      await browser.runtime.sendMessage({
+        type: 'QUEUE_UPDATED',
+        shots: nextShots,
+      } satisfies ExtensionMessage);
+    } catch {
+      // Side panel will pick up QUEUED_SHOTS_KEY on mount or via storage.onChanged.
+    }
+    return { queued: true, shots: nextShots };
+  }
+
+  const ingestion: PendingIngestion = {
+    id: shot.id,
+    kind: 'image',
+    sourceType: shot.sourceType,
+    imageDataUrl: shot.imageDataUrl,
+    sourceUrl: shot.sourceUrl,
+    sourceTitle: shot.sourceTitle,
+    createdAt: shot.createdAt,
+  };
+  await publishPendingIngestion(ingestion);
+  return { queued: false, ingestion };
+}
+
 async function captureTabImage(windowId?: number): Promise<string> {
   const targetWindowId = windowId ?? (await getCurrentTab())?.windowId;
   if (targetWindowId === undefined) {
@@ -186,17 +230,15 @@ browser.runtime.onMessage.addListener(
           }
 
           const imageDataUrl = await captureTabImage(message.windowId ?? tab.windowId);
-          const ingestion: PendingIngestion = {
+          const result = await routeCapturedImage({
             id: crypto.randomUUID(),
-            kind: 'image',
             sourceType: 'screenshot',
             imageDataUrl,
             sourceUrl: tab.url,
             sourceTitle: tab.title,
             createdAt: Date.now(),
-          };
-          await publishPendingIngestion(ingestion);
-          return { ok: true, data: ingestion };
+          });
+          return { ok: true, data: result.ingestion ?? result.shots };
         }
 
         case 'START_SNIP': {
@@ -237,17 +279,15 @@ browser.runtime.onMessage.addListener(
           const fullDataUrl = await captureTabImage(windowId);
           const croppedDataUrl = await cropImageDataUrl(fullDataUrl, message.rect);
 
-          const ingestion: PendingIngestion = {
+          const result = await routeCapturedImage({
             id: crypto.randomUUID(),
-            kind: 'image',
             sourceType: 'snip',
             imageDataUrl: croppedDataUrl,
             sourceUrl: sender.tab?.url ?? snipContext?.url,
             sourceTitle: sender.tab?.title ?? snipContext?.title,
             createdAt: Date.now(),
-          };
-          await publishPendingIngestion(ingestion);
-          return { ok: true, data: ingestion };
+          });
+          return { ok: true, data: result.ingestion ?? result.shots };
         }
 
         case 'SNIP_CANCELLED': {

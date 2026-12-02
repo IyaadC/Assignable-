@@ -4,10 +4,10 @@ A cross-browser extension (**Manifest V3**) for **Chrome**, **Microsoft Edge**, 
 
 ## Features
 
-- **Three Capture Modes**
+- **Three Capture Modes + Stitching & Selective Pages**
   - **Region / Crop Snipping Tool:** Shadow DOM overlay (`src/content/snipper.ts`) with crosshair selection, live dimensions, and `OffscreenCanvas` cropping in the background worker.
-  - **Visible Tab Screenshot:** One-click viewport capture via `tabs.captureVisibleTab`.
-  - **PDF Upload & Active Tab Detection:** Drag-and-drop PDF parsing via local `pdfjs-dist` (with automatic canvas-rendering fallback for scanned PDFs), plus automatic detection when the active browser tab is viewing a `.pdf` URL.
+  - **Visible Tab Screenshot & Multi-Page Capture Stitcher:** Capture a single viewport or turn on **Multi-Shot** mode to snap 2–3+ pages of a long assignment and stitch them vertically before analysis.
+  - **PDF & Word (`.docx`) Upload with Page Selection:** Drag-and-drop PDF or `.docx` parsing (local `pdfjs-dist` with canvas fallback for scanned PDFs, plus local `jszip` OOXML parsing for Word documents) with an interactive page/section selector (`1-3, 5`), plus automatic detection when the active tab is a `.pdf`.
 - **Multimodal AI Breakdown**
   - Supports **Google Gemini** (`gemini-2.5-flash`, `gemini-2.5-pro`) and **OpenAI** (`gpt-4o-mini`, `gpt-4o`) via standard `fetch` with strict JSON schema output.
   - Extracts assignment title, course/subject, deadline (`isoDate` + confidence, with an interactive date-time popup picker fallback), summary, and prioritized subtasks.
@@ -23,7 +23,7 @@ A cross-browser extension (**Manifest V3**) for **Chrome**, **Microsoft Edge**, 
 - **Extension Platform:** Cross-browser Manifest V3 via `webextension-polyfill` (Chrome & Edge `sidePanel` + `service_worker`, Firefox `sidebar_action` + `background.scripts`)
 - **Frontend:** React 18, TypeScript, Tailwind CSS, Lucide Icons
 - **Bundler:** Vite (multi-target build producing `dist-chrome/`, `dist-edge/`, and `dist-firefox/`)
-- **PDF Engine:** `pdfjs-dist` (bundled locally in `assets/pdf.worker.min.mjs` for strict MV3 CSP compliance)
+- **Document Engines:** `pdfjs-dist` (bundled locally in `assets/pdf.worker.min.mjs` for strict MV3 CSP compliance) & `jszip` for client-side `.docx` parsing
 - **Testing:** Vitest
 
 ## Getting Started

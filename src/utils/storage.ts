@@ -2,6 +2,7 @@ import type {
   Assignment,
   BufferMultiplier,
   PendingIngestion,
+  QueuedShot,
   UserSettings,
 } from '../types';
 import { getBrowser } from './browserApi';
@@ -11,6 +12,8 @@ export const STORAGE_KEYS = {
   SETTINGS: 'assignable_settings',
   PENDING_INGESTION: 'assignable_pending_ingestion',
   SELECTED_ASSIGNMENT_ID: 'assignable_selected_id',
+  MULTI_CAPTURE_MODE: 'assignable_multi_capture_mode',
+  QUEUED_SHOTS: 'assignable_queued_shots',
 } as const;
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -152,6 +155,28 @@ export async function consumePendingIngestion(): Promise<PendingIngestion | null
 
 export async function clearPendingIngestion(): Promise<void> {
   await storageRemove(STORAGE_KEYS.PENDING_INGESTION);
+}
+
+export async function getMultiCaptureMode(): Promise<boolean> {
+  const stored = await storageGet<boolean>(STORAGE_KEYS.MULTI_CAPTURE_MODE);
+  return Boolean(stored);
+}
+
+export async function setMultiCaptureMode(enabled: boolean): Promise<void> {
+  await storageSet({ [STORAGE_KEYS.MULTI_CAPTURE_MODE]: enabled });
+}
+
+export async function getQueuedShots(): Promise<QueuedShot[]> {
+  const stored = await storageGet<QueuedShot[]>(STORAGE_KEYS.QUEUED_SHOTS);
+  return Array.isArray(stored) ? stored : [];
+}
+
+export async function saveQueuedShots(shots: QueuedShot[]): Promise<void> {
+  await storageSet({ [STORAGE_KEYS.QUEUED_SHOTS]: shots });
+}
+
+export async function clearQueuedShots(): Promise<void> {
+  await storageRemove(STORAGE_KEYS.QUEUED_SHOTS);
 }
 
 export function applyBufferMinutes(

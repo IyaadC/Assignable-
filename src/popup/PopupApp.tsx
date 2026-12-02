@@ -5,6 +5,7 @@ import {
   Crop,
   FileText,
   FileUp,
+  Layers,
   PanelRightOpen,
   Clock,
 } from 'lucide-react';
@@ -19,25 +20,39 @@ import type {
 } from '../types';
 import { getBrowser, openExtensionPanel } from '../utils/browserApi';
 import { getDeadlineBadge, sortAssignmentsByDeadline } from '../utils/dateUtils';
-import { DEFAULT_SETTINGS, getAssignments, getSettings } from '../utils/storage';
+import {
+  DEFAULT_SETTINGS,
+  getAssignments,
+  getMultiCaptureMode,
+  getQueuedShots,
+  getSettings,
+  setMultiCaptureMode,
+} from '../utils/storage';
 
 export const PopupApp: React.FC = () => {
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [activeTab, setActiveTab] = useState<ActiveTabInfo | null>(null);
   const [windowId, setWindowId] = useState<number | undefined>(undefined);
+  const [multiCapture, setMultiCapture] = useState(false);
+  const [queuedCount, setQueuedCount] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useTheme(settings.theme);
 
   useEffect(() => {
     void (async () => {
-      const [loadedSettings, loadedAssignments] = await Promise.all([
-        getSettings(),
-        getAssignments(),
-      ]);
+      const [loadedSettings, loadedAssignments, multiMode, shots] =
+        await Promise.all([
+          getSettings(),
+          getAssignments(),
+          getMultiCaptureMode(),
+          getQueuedShots(),
+        ]);
       setSettings(loadedSettings);
       setAssignments(loadedAssignments);
+      setMultiCapture(multiMode);
+      setQueuedCount(shots.length);
 
       try {
         const b = await getBrowser();
@@ -133,6 +148,12 @@ export const PopupApp: React.FC = () => {
     window.close();
   };
 
+  const handleToggleMultiCapture = async () => {
+    const next = !multiCapture;
+    setMultiCapture(next);
+    await setMultiCaptureMode(next);
+  };
+
   const nextDue = sortAssignmentsByDeadline(assignments)[0] ?? null;
 
   return (
@@ -200,6 +221,42 @@ export const PopupApp: React.FC = () => {
         </div>
       )}
 
+      {/* Multi-Shot Toggle Bar */}
+      <button
+        type="button"
+        onClick={() => void handleToggleMultiCapture()}
+        className={`w-full rounded-xl border px-3 py-2 flex items-center justify-between gap-2 text-left transition-colors ${
+          multiCapture || queuedCount > 0
+            ? 'border-brand-500 bg-brand-50/90 dark:bg-brand-900/35 text-brand-900 dark:text-brand-200'
+            : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-brand-400'
+        }`}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <Layers className="w-3.5 h-3.5 text-brand-700 dark:text-brand-400 shrink-0" />
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold">
+              Multi-Page Capture Stitcher
+            </div>
+            <div className="text-[10px] opacity-75 truncate">
+              {queuedCount > 0
+                ? `${queuedCount} shot${queuedCount === 1 ? '' : 's'} queued in Side Panel`
+                : multiCapture
+                  ? 'On — snips & captures queue before AI analysis'
+                  : 'Off — snap 2–3+ shots before stitching'}
+            </div>
+          </div>
+        </div>
+        <span
+          className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+            multiCapture || queuedCount > 0
+              ? 'bg-brand-400 text-slate-950'
+              : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+          }`}
+        >
+          {multiCapture || queuedCount > 0 ? 'ON' : 'OFF'}
+        </span>
+      </button>
+
       {/* Primary Quick Triggers */}
       <div className="grid grid-cols-2 gap-2">
         <button
@@ -237,9 +294,9 @@ export const PopupApp: React.FC = () => {
         >
           <FileUp className="w-4 h-4 text-brand-700 dark:text-brand-400" />
           <div>
-            <div className="text-xs font-semibold">Upload PDF</div>
+            <div className="text-xs font-semibold">Upload PDF / Word</div>
             <div className="text-[10px] text-slate-500 dark:text-slate-400">
-              Drop syllabus
+              Select pages (.pdf/.docx)
             </div>
           </div>
         </button>

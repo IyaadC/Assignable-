@@ -4,6 +4,7 @@ import {
   Clock,
   Crop,
   FileText,
+  Layers,
   Trash2,
   ChevronRight,
   CheckCircle2,
@@ -48,11 +49,18 @@ export const AssignmentCard: React.FC<AssignmentCardProps> = ({
     .reduce((sum, s) => sum + applyBufferMinutes(s.estimatedMinutes, bufferMultiplier), 0);
 
   const SourceIcon =
-    assignment.sourceType === 'pdf'
+    assignment.sourceType === 'pdf' || assignment.sourceType === 'docx'
       ? FileText
-      : assignment.sourceType === 'snip'
-        ? Crop
-        : Camera;
+      : assignment.sourceType === 'multi-capture'
+        ? Layers
+        : assignment.sourceType === 'snip'
+          ? Crop
+          : Camera;
+
+  const fallbackSourceLabel =
+    assignment.sourceType === 'multi-capture'
+      ? 'STITCHED'
+      : assignment.sourceType.toUpperCase();
 
   return (
     <div
@@ -72,7 +80,7 @@ export const AssignmentCard: React.FC<AssignmentCardProps> = ({
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[10px] font-medium text-slate-600 dark:text-slate-300">
               <SourceIcon className="w-2.5 h-2.5" />
-              {assignment.courseOrSubject ?? assignment.sourceType.toUpperCase()}
+              {assignment.courseOrSubject ?? fallbackSourceLabel}
             </span>
             <span
               className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-semibold ${

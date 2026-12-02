@@ -1,3 +1,4 @@
+import JSZip from 'jszip';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Assignment } from '../../types';
 import {
@@ -8,6 +9,14 @@ import {
   normalizeAssignmentOutput,
   resolveGeminiModelChain,
 } from '../aiClient';
+import {
+  extractDocxSelectedSections,
+  inspectDocxDocument,
+} from '../docxParser';
+import {
+  formatPageSelectionRange,
+  parsePageSelectionInput,
+} from '../pageSelection';
 import {
   buildIsoFromLocalParts,
   formatMinutes,
@@ -470,5 +479,49 @@ describe('Gemini fallback chain', () => {
       ),
     ).rejects.toThrow(/rate limit or quota exceeded/i);
     expect(fetch429).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('pageSelection & docxParser', () => {
+  it('parses and formats page selection ranges cleanly', () => {
+    expect(parsePageSelectionInput('1, 3-5, 3, 99', 6)).toEqual([1, 3, 4, 5]);
+    expect(parsePageSelectionInput('5-2', 6)).toEqual([2, 3, 4, 5]);
+    expect(parsePageSelectionInput('0, -1, abc', 6)).toEqual([]);
+    expect(formatPageSelectionRange([1, 3, 4, 5, 7])).toBe('1, 3-5, 7');
+    expect(formatPageSelectionRange([])).toBe('');
+  });
+
+  it('inspects .docx files across page breaks & tables and extracts selected sections', async () => {
+    const zip = new JSZip();
+    zip.file(
+      'word/header1.xml',
+      `<w:hdr><w:p><w:r><w:t>CS 310 &amp; Lab 4</w:t></w:r></w:p></w:hdr>`,
+    );
+    zip.file(
+      'word/document.xml',
+      `<w:document><w:body>
+        <w:p><w:r><w:t>Page one instructions</w:t></w:r></w:p>
+        <w:p><w:r><w:br w:type="page"/></w:r></w:p>
+        <w:p><w:r><w:t>Page two rubric</w:t></w:r></w:p>
+        <w:tbl><w:tr><w:tc><w:p><w:r><w:t>Part A</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>50 pts</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+        <w:p><w:r><w:lastRenderedPageBreak/><w:t>Page three appendix</w:t></w:r></w:p>
+      </w:body></w:document>`,
+    );
+
+    const buffer = await zip.generateAsync({ type: 'arraybuffer' });
+    const inspected = await inspectDocxDocument(buffer);
+
+    expect(inspected.pageCount).toBe(3);
+    expect(inspected.headerText).toBe('CS 310 & Lab 4');
+    expect(inspected.pages[0].text).toContain('Page one instructions');
+    expect(inspected.pages[1].text).toContain('Page two rubric');
+    expect(inspected.pages[1].text).toContain('Part A | 50 pts');
+    expect(inspected.pages[2].text).toContain('Page three appendix');
+
+    const selectedText = extractDocxSelectedSections(inspected, [1, 3]);
+    expect(selectedText).toContain('CS 310 & Lab 4');
+    expect(selectedText).toContain('Page one instructions');
+    expect(selectedText).not.toContain('Page two rubric');
+    expect(selectedText).toContain('Page three appendix');
   });
 });

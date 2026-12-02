@@ -3,7 +3,7 @@ export type Confidence = 'high' | 'medium' | 'low';
 export type AIProvider = 'gemini' | 'openai';
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type BufferMultiplier = number;
-export type SourceType = 'screenshot' | 'snip' | 'pdf';
+export type SourceType = 'screenshot' | 'snip' | 'pdf' | 'docx' | 'multi-capture';
 
 export interface DeadlineInfo {
   rawText: string;
@@ -56,6 +56,23 @@ export interface UserSettings {
   theme: ThemeMode;
 }
 
+export interface QueuedShot {
+  id: string;
+  sourceType: 'screenshot' | 'snip';
+  imageDataUrl: string;
+  sourceUrl?: string;
+  sourceTitle?: string;
+  createdAt: number;
+}
+
+export interface InspectedPage {
+  pageNumber: number;
+  text: string;
+  preview: string;
+  charCount: number;
+  isScannedLikely?: boolean;
+}
+
 export type PendingIngestion =
   | {
       id: string;
@@ -105,6 +122,7 @@ export type ExtensionMessage =
   | { type: 'REQUEST_PDF_UPLOAD' }
   | { type: 'FETCH_PDF_ARRAY_BUFFER'; url: string }
   | { type: 'PENDING_INGESTION_READY'; ingestion: PendingIngestion }
+  | { type: 'QUEUE_UPDATED'; shots: QueuedShot[] }
   | { type: 'SNIP_ERROR'; error: string };
 
 export interface ActionResponse<T = unknown> {

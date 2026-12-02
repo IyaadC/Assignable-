@@ -1,4 +1,5 @@
 import * as pdfjsLib from 'pdfjs-dist';
+import type { InspectedPage } from '../types';
 import { getRuntimeUrl } from './browserApi';
 
 let workerConfigured = false;
@@ -18,10 +19,62 @@ export interface ExtractedPdfResult {
   usedOcrFallback: boolean;
 }
 
+export interface InspectedPdfResult {
+  pageCount: number;
+  pages: InspectedPage[];
+}
+
 function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) {
     throw new DOMException('Processing was cancelled.', 'AbortError');
   }
+}
+
+async function openPdfDocument(
+  buffer: ArrayBuffer,
+  signal?: AbortSignal,
+): Promise<pdfjsLib.PDFDocumentProxy> {
+  ensurePdfWorker();
+  throwIfAborted(signal);
+
+  let pdfDocument: pdfjsLib.PDFDocumentProxy;
+  try {
+    const loadingTask = pdfjsLib.getDocument({
+      data: new Uint8Array(buffer),
+      useSystemFonts: true,
+    });
+    pdfDocument = await loadingTask.promise;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : '';
+    if (message.toLowerCase().includes('password')) {
+      throw new Error('This PDF is password-protected and cannot be parsed.');
+    }
+    throw new Error('This file does not appear to be a valid, readable PDF.');
+  }
+
+  throwIfAborted(signal);
+  if (pdfDocument.numPages === 0) {
+    throw new Error('The PDF has zero pages.');
+  }
+  return pdfDocument;
+}
+
+async function readPageText(page: pdfjsLib.PDFPageProxy): Promise<string> {
+  const content = await page.getTextContent();
+  const parts: string[] = [];
+
+  for (const item of content.items) {
+    if ('str' in item) {
+      parts.push(item.str);
+      if (item.hasEOL) {
+        parts.push('\n');
+      } else {
+        parts.push(' ');
+      }
+    }
+  }
+
+  return parts.join('').replace(/[ \t]+\n/g, '\n').trim();
 }
 
 export async function fetchPdfArrayBuffer(
@@ -64,61 +117,70 @@ export async function fetchPdfArrayBuffer(
   }
 }
 
-export async function extractPdfContent(
+export async function inspectPdfDocument(
   buffer: ArrayBuffer,
-  options: { maxTextPages?: number; maxImagePages?: number; signal?: AbortSignal } = {},
-): Promise<ExtractedPdfResult> {
-  ensurePdfWorker();
-  throwIfAborted(options.signal);
-
-  const maxTextPages = options.maxTextPages ?? 15;
-  const maxImagePages = options.maxImagePages ?? 4;
-
-  let pdfDocument: pdfjsLib.PDFDocumentProxy;
-  try {
-    const loadingTask = pdfjsLib.getDocument({
-      data: new Uint8Array(buffer),
-      useSystemFonts: true,
-    });
-    pdfDocument = await loadingTask.promise;
-  } catch (err) {
-    const message = err instanceof Error ? err.message : '';
-    if (message.toLowerCase().includes('password')) {
-      throw new Error('This PDF is password-protected and cannot be parsed.');
-    }
-    throw new Error('This file does not appear to be a valid, readable PDF.');
-  }
-
-  throwIfAborted(options.signal);
-
+  options: { maxInspectPages?: number; signal?: AbortSignal } = {},
+): Promise<InspectedPdfResult> {
+  const pdfDocument = await openPdfDocument(buffer, options.signal);
   const totalPages = pdfDocument.numPages;
-  if (totalPages === 0) {
-    throw new Error('The PDF has zero pages.');
-  }
+  const maxInspect = Math.min(totalPages, options.maxInspectPages ?? 40);
+  const pages: InspectedPage[] = [];
 
-  const pagesToRead = Math.min(totalPages, maxTextPages);
-  const pageTexts: string[] = [];
-
-  for (let pageNum = 1; pageNum <= pagesToRead; pageNum++) {
+  for (let pageNum = 1; pageNum <= maxInspect; pageNum++) {
     throwIfAborted(options.signal);
     const page = await pdfDocument.getPage(pageNum);
-    const content = await page.getTextContent();
-    const parts: string[] = [];
+    const text = await readPageText(page);
+    const singleLine = text.replace(/\s+/g, ' ').trim();
+    const isScannedLikely = singleLine.length < 25;
 
-    for (const item of content.items) {
-      if ('str' in item) {
-        parts.push(item.str);
-        if (item.hasEOL) {
-          parts.push('\n');
-        } else {
-          parts.push(' ');
-        }
-      }
-    }
+    pages.push({
+      pageNumber: pageNum,
+      text,
+      preview: isScannedLikely
+        ? 'Scanned or image-based page (will render for AI vision)'
+        : singleLine.length > 110
+          ? `${singleLine.slice(0, 107)}...`
+          : singleLine,
+      charCount: text.length,
+      isScannedLikely,
+    });
+  }
 
-    const pageText = parts.join('').replace(/[ \t]+\n/g, '\n').trim();
+  return {
+    pageCount: totalPages,
+    pages,
+  };
+}
+
+export async function extractPdfSelectedPages(
+  buffer: ArrayBuffer,
+  selectedPages: number[],
+  options: { maxImagePages?: number; signal?: AbortSignal } = {},
+): Promise<ExtractedPdfResult> {
+  const pdfDocument = await openPdfDocument(buffer, options.signal);
+  const totalPages = pdfDocument.numPages;
+  const maxImagePages = options.maxImagePages ?? 6;
+
+  const validPages = Array.from(new Set(selectedPages))
+    .filter((p) => Number.isInteger(p) && p >= 1 && p <= totalPages)
+    .sort((a, b) => a - b);
+
+  if (validPages.length === 0) {
+    throw new Error('Select at least one valid PDF page to analyze.');
+  }
+
+  const pageTexts: string[] = [];
+  const sparsePages: number[] = [];
+
+  for (const pageNum of validPages) {
+    throwIfAborted(options.signal);
+    const page = await pdfDocument.getPage(pageNum);
+    const pageText = await readPageText(page);
     if (pageText) {
       pageTexts.push(`--- Page ${pageNum} ---\n${pageText}`);
+    }
+    if (pageText.length < 40) {
+      sparsePages.push(pageNum);
     }
   }
 
@@ -126,10 +188,14 @@ export async function extractPdfContent(
   const renderedPages: string[] = [];
   let usedOcrFallback = false;
 
-  if (combinedText.length < 80 && typeof document !== 'undefined') {
+  // Render pages when overall extracted text is sparse or selected pages appear scanned
+  if (
+    (combinedText.length < 80 || sparsePages.length === validPages.length) &&
+    typeof document !== 'undefined'
+  ) {
     usedOcrFallback = true;
-    const renderCount = Math.min(totalPages, maxImagePages);
-    for (let pageNum = 1; pageNum <= renderCount; pageNum++) {
+    const toRender = validPages.slice(0, maxImagePages);
+    for (const pageNum of toRender) {
       throwIfAborted(options.signal);
       const page = await pdfDocument.getPage(pageNum);
       const viewport = page.getViewport({ scale: 1.5 });
@@ -149,13 +215,28 @@ export async function extractPdfContent(
   }
 
   if (!combinedText && renderedPages.length === 0) {
-    throw new Error('No readable text or visual pages could be extracted from this PDF.');
+    throw new Error(
+      'No readable text or visual pages could be extracted from the selected PDF pages.',
+    );
   }
 
   return {
     text: combinedText,
-    pageCount: totalPages,
+    pageCount: validPages.length,
     renderedPages,
     usedOcrFallback,
   };
+}
+
+export async function extractPdfContent(
+  buffer: ArrayBuffer,
+  options: { maxTextPages?: number; maxImagePages?: number; signal?: AbortSignal } = {},
+): Promise<ExtractedPdfResult> {
+  const pdfDocument = await openPdfDocument(buffer, options.signal);
+  const maxTextPages = Math.min(pdfDocument.numPages, options.maxTextPages ?? 15);
+  const allPages = Array.from({ length: maxTextPages }, (_, i) => i + 1);
+  return extractPdfSelectedPages(buffer, allPages, {
+    maxImagePages: options.maxImagePages,
+    signal: options.signal,
+  });
 }
