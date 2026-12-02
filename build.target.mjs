@@ -30,9 +30,9 @@ export function createManifest(targetBrowser) {
     manifest_version: 3,
     name: 'Assignable — AI Assignment Breakdown',
     short_name: 'Assignable',
-    version: '1.0.0',
+    version: '1.0.1',
     description:
-      'Capture screenshots or PDFs of assignment prompts and use AI to extract deadlines, actionable subtasks, and realistic time estimates.',
+      'Capture screenshots & PDFs of assignment prompts and use AI to extract deadlines, actionable subtasks, and realistic time estimates.',
     host_permissions: ['<all_urls>'],
     action: {
       default_popup: 'popup.html',

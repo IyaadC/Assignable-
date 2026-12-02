@@ -16,7 +16,11 @@ import {
   sortAssignmentsByDeadline,
 } from '../dateUtils';
 import { assignmentToIcs, assignmentToMarkdown } from '../exporters';
-import { applyBufferMinutes, DEFAULT_SETTINGS } from '../storage';
+import {
+  applyBufferMinutes,
+  DEFAULT_SETTINGS,
+  normalizeBufferMultiplier,
+} from '../storage';
 import { groupSubtasksForDisplay } from '../subtaskGrouping';
 import { getRuntimeUrl, isExtensionContext } from '../browserApi';
 import { createManifest, getOutDir } from '../../../build.target.mjs';
@@ -161,10 +165,18 @@ describe('aiClient normalization & buffer', () => {
     expect(normalized.subtasks[0].completed).toBe(false);
   });
 
-  it('applies buffer multipliers cleanly', () => {
+  it('applies preset and custom buffer multipliers cleanly', () => {
     expect(applyBufferMinutes(40, 1.0)).toBe(40);
     expect(applyBufferMinutes(40, 1.25)).toBe(50);
     expect(applyBufferMinutes(40, 1.5)).toBe(60);
+    expect(applyBufferMinutes(40, 0.75)).toBe(30);
+    expect(applyBufferMinutes(40, 2.0)).toBe(80);
+    expect(applyBufferMinutes(0, 1.5)).toBe(0);
+
+    expect(normalizeBufferMultiplier(0.1)).toBe(0.25);
+    expect(normalizeBufferMultiplier(10)).toBe(4.0);
+    expect(normalizeBufferMultiplier(1.374)).toBe(1.37);
+    expect(normalizeBufferMultiplier('invalid', 1.25)).toBe(1.25);
   });
 
   it('aborts AI analysis immediately when cancelled via AbortSignal', async () => {
@@ -259,9 +271,11 @@ describe('multi-browser manifest & runtime helpers', () => {
     const edgeManifest = createManifest('edge');
     const firefoxManifest = createManifest('firefox');
 
-    // Browser-neutral store metadata & no update_url
+    // Browser-neutral store metadata, <=132 char Chrome policy description, version 1.0.1, no update_url
     for (const m of [chromeManifest, edgeManifest, firefoxManifest]) {
       expect(m.manifest_version).toBe(3);
+      expect(m.version).toBe('1.0.1');
+      expect(m.description.length).toBeLessThanOrEqual(132);
       expect(m.name).not.toMatch(/chrome|edge|firefox/i);
       expect(m.description).not.toMatch(/chrome|edge|firefox/i);
       expect('update_url' in m).toBe(false);

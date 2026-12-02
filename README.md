@@ -15,7 +15,7 @@ A cross-browser extension (**Manifest V3**) for **Chrome**, **Microsoft Edge**, 
 - **Side Panel / Sidebar Workspace & Minimal Popup**
   - Chrome/Edge `sidePanel` and Firefox `sidebar_action` workspace with assignment dashboard sorted by nearest deadline, countdown badges, and progress bars.
   - Interactive checklist with alternating task colors, task headings (`Task N` / `Step N.M`), inline time editing, reordering, custom subtasks, and **Break down further** (preserving the parent task's color and heading).
-  - Study session buffer multipliers (`1.0x`, `1.25x`, `1.5x`) and Light / Dark / System theme support.
+  - Study session buffer multipliers (`1.0x`, `1.25x`, `1.5x`, or custom `0.25x`–`4.0x`) and Light / Dark / System theme support.
   - **Export Options:** Copy as Markdown (for Notion / Obsidian) and download `.ics` calendar files containing both the deadline event and scheduled study blocks.
 
 ## Tech Stack

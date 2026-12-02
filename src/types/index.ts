@@ -2,7 +2,7 @@ export type Priority = 'high' | 'medium' | 'low';
 export type Confidence = 'high' | 'medium' | 'low';
 export type AIProvider = 'gemini' | 'openai';
 export type ThemeMode = 'system' | 'light' | 'dark';
-export type BufferMultiplier = 1.0 | 1.25 | 1.5;
+export type BufferMultiplier = number;
 export type SourceType = 'screenshot' | 'snip' | 'pdf';
 
 export interface DeadlineInfo {

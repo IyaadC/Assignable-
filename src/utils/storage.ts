@@ -87,6 +87,24 @@ export async function deleteAssignment(id: string): Promise<Assignment[]> {
   return next;
 }
 
+export const MIN_BUFFER_MULTIPLIER = 0.25;
+export const MAX_BUFFER_MULTIPLIER = 4.0;
+
+export function normalizeBufferMultiplier(
+  value: unknown,
+  fallback: BufferMultiplier = DEFAULT_SETTINGS.bufferMultiplier,
+): BufferMultiplier {
+  const num = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(num) || num <= 0) {
+    return fallback;
+  }
+  const clamped = Math.min(
+    MAX_BUFFER_MULTIPLIER,
+    Math.max(MIN_BUFFER_MULTIPLIER, num),
+  );
+  return Math.round(clamped * 100) / 100;
+}
+
 export async function getSettings(): Promise<UserSettings> {
   const stored = await storageGet<Partial<UserSettings>>(STORAGE_KEYS.SETTINGS);
   if (!stored) return structuredClone(DEFAULT_SETTINGS);
@@ -102,13 +120,21 @@ export async function getSettings(): Promise<UserSettings> {
     },
     geminiAutoFallback:
       stored.geminiAutoFallback ?? DEFAULT_SETTINGS.geminiAutoFallback,
-    bufferMultiplier: stored.bufferMultiplier ?? DEFAULT_SETTINGS.bufferMultiplier,
+    bufferMultiplier: normalizeBufferMultiplier(
+      stored.bufferMultiplier,
+      DEFAULT_SETTINGS.bufferMultiplier,
+    ),
     theme: stored.theme ?? DEFAULT_SETTINGS.theme,
   };
 }
 
 export async function saveSettings(settings: UserSettings): Promise<void> {
-  await storageSet({ [STORAGE_KEYS.SETTINGS]: settings });
+  await storageSet({
+    [STORAGE_KEYS.SETTINGS]: {
+      ...settings,
+      bufferMultiplier: normalizeBufferMultiplier(settings.bufferMultiplier),
+    },
+  });
 }
 
 export async function getPendingIngestion(): Promise<PendingIngestion | null> {
@@ -133,5 +159,7 @@ export function applyBufferMinutes(
   multiplier: BufferMultiplier,
 ): number {
   const safe = Number.isFinite(minutes) && minutes > 0 ? minutes : 0;
-  return Math.round(safe * multiplier);
+  if (safe === 0) return 0;
+  const safeMultiplier = normalizeBufferMultiplier(multiplier, 1.0);
+  return Math.max(1, Math.round(safe * safeMultiplier));
 }
