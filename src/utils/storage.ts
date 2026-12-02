@@ -1,4 +1,5 @@
 import type {
+  ActiveTimerState,
   Assignment,
   BufferMultiplier,
   PendingIngestion,
@@ -14,6 +15,7 @@ export const STORAGE_KEYS = {
   SELECTED_ASSIGNMENT_ID: 'assignable_selected_id',
   MULTI_CAPTURE_MODE: 'assignable_multi_capture_mode',
   QUEUED_SHOTS: 'assignable_queued_shots',
+  ACTIVE_TIMER: 'assignable_active_timer',
 } as const;
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -29,6 +31,8 @@ export const DEFAULT_SETTINGS: UserSettings = {
   geminiAutoFallback: true,
   bufferMultiplier: 1.0,
   theme: 'system',
+  defaultFocusMode: false,
+  timerSoundEnabled: true,
 };
 
 const memoryFallback = new Map<string, unknown>();
@@ -128,6 +132,10 @@ export async function getSettings(): Promise<UserSettings> {
       DEFAULT_SETTINGS.bufferMultiplier,
     ),
     theme: stored.theme ?? DEFAULT_SETTINGS.theme,
+    defaultFocusMode:
+      stored.defaultFocusMode ?? DEFAULT_SETTINGS.defaultFocusMode,
+    timerSoundEnabled:
+      stored.timerSoundEnabled ?? DEFAULT_SETTINGS.timerSoundEnabled,
   };
 }
 
@@ -177,6 +185,20 @@ export async function saveQueuedShots(shots: QueuedShot[]): Promise<void> {
 
 export async function clearQueuedShots(): Promise<void> {
   await storageRemove(STORAGE_KEYS.QUEUED_SHOTS);
+}
+
+export async function getActiveTimer(): Promise<ActiveTimerState | null> {
+  const stored = await storageGet<ActiveTimerState>(STORAGE_KEYS.ACTIVE_TIMER);
+  if (!stored || !stored.assignmentId || !stored.subtaskId) return null;
+  return stored;
+}
+
+export async function saveActiveTimer(timer: ActiveTimerState): Promise<void> {
+  await storageSet({ [STORAGE_KEYS.ACTIVE_TIMER]: timer });
+}
+
+export async function clearActiveTimer(): Promise<void> {
+  await storageRemove(STORAGE_KEYS.ACTIVE_TIMER);
 }
 
 export function applyBufferMinutes(

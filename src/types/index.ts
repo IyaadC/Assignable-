@@ -11,6 +11,13 @@ export interface DeadlineInfo {
   confidence: Confidence;
 }
 
+export interface MicroStep {
+  id: string;
+  title: string;
+  estimatedMinutes: number;
+  completed: boolean;
+}
+
 export interface Subtask {
   id: string;
   title: string;
@@ -21,6 +28,8 @@ export interface Subtask {
   groupId?: string;
   groupTitle?: string;
   colorTone?: 0 | 1;
+  microSteps?: MicroStep[];
+  actualSeconds?: number;
 }
 
 export interface AIAssignmentOutput {
@@ -54,6 +63,23 @@ export interface UserSettings {
   geminiAutoFallback: boolean;
   bufferMultiplier: BufferMultiplier;
   theme: ThemeMode;
+  defaultFocusMode: boolean;
+  timerSoundEnabled: boolean;
+}
+
+export type TimerMode = 'countdown' | 'stopwatch';
+export type TimerStatus = 'running' | 'paused' | 'completed';
+
+export interface ActiveTimerState {
+  assignmentId: string;
+  subtaskId: string;
+  mode: TimerMode;
+  status: TimerStatus;
+  targetSeconds: number;
+  accumulatedElapsedSeconds: number;
+  flushedElapsedSeconds: number;
+  startedAtMs: number | null;
+  isWarmUp?: boolean;
 }
 
 export interface QueuedShot {

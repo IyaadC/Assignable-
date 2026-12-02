@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Assignment } from '../../types';
 import {
   analyzeAssignmentWithAI,
+  breakDownIntoMicroStepsWithAI,
   buildGeminiGenerationConfig,
   GEMINI_DEFAULT_FALLBACK_MODELS,
   isAbortError,
@@ -27,9 +28,32 @@ import {
 import { assignmentToIcs, assignmentToMarkdown } from '../exporters';
 import {
   applyBufferMinutes,
+  clearActiveTimer,
   DEFAULT_SETTINGS,
+  getActiveTimer,
+  getSettings,
   normalizeBufferMultiplier,
+  saveActiveTimer,
 } from '../storage';
+import {
+  completeAndAdvanceFocus,
+  resolveFocusSubtask,
+  skipCurrentFocusSubtask,
+} from '../focusUtils';
+import {
+  areAllMicroStepsComplete,
+  createMicroStep,
+  generateFallbackMicroSteps,
+} from '../microSteps';
+import {
+  addMinutesToTimerState,
+  computeTimerSnapshot,
+  createTimerState,
+  formatActualTimeSpent,
+  formatTimerClock,
+  pauseTimerState,
+  resetTimerState,
+} from '../timerUtils';
 import { groupSubtasksForDisplay } from '../subtaskGrouping';
 import { getRuntimeUrl, isExtensionContext } from '../browserApi';
 import { createManifest, getOutDir } from '../../../build.target.mjs';
@@ -523,5 +547,194 @@ describe('pageSelection & docxParser', () => {
     expect(selectedText).toContain('Page one instructions');
     expect(selectedText).not.toContain('Page two rubric');
     expect(selectedText).toContain('Page three appendix');
+  });
+});
+
+describe('focusUtils (Single-Task Focus Mode)', () => {
+  const tasks = [
+    {
+      id: 's1',
+      title: 'Step 1',
+      description: '',
+      estimatedMinutes: 15,
+      priority: 'high' as const,
+      completed: true,
+    },
+    {
+      id: 's2',
+      title: 'Step 2',
+      description: '',
+      estimatedMinutes: 25,
+      priority: 'medium' as const,
+      completed: false,
+    },
+    {
+      id: 's3',
+      title: 'Step 3',
+      description: '',
+      estimatedMinutes: 20,
+      priority: 'low' as const,
+      completed: false,
+    },
+  ];
+
+  it('spotlights the first incomplete subtask, supports skipping/cycling, and advances on Done', () => {
+    const initial = resolveFocusSubtask(tasks, null, []);
+    expect(initial.activeSubtask?.id).toBe('s2');
+    expect(initial.remainingCount).toBe(2);
+
+    const afterSkip = skipCurrentFocusSubtask(tasks, 's2', []);
+    expect(afterSkip.activeSubtask?.id).toBe('s3');
+    expect(afterSkip.skippedIds).toEqual(['s2']);
+
+    // Skipping the last remaining unskipped task cycles back cleanly
+    const cycled = skipCurrentFocusSubtask(tasks, 's3', afterSkip.skippedIds);
+    expect(cycled.activeSubtask?.id).toBe('s2');
+    expect(cycled.skippedIds).toEqual([]);
+
+    const doneFirst = completeAndAdvanceFocus(tasks, 's2', []);
+    expect(doneFirst.nextSubtask?.id).toBe('s3');
+    expect(doneFirst.remainingCount).toBe(1);
+
+    const doneAll = completeAndAdvanceFocus(doneFirst.subtasks, 's3', []);
+    expect(doneAll.nextSubtask).toBeNull();
+    expect(doneAll.remainingCount).toBe(0);
+  });
+});
+
+describe('microSteps (AI & Fallback)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('generates fallback micro-steps locally and tracks completion', () => {
+    const fallback = generateFallbackMicroSteps({
+      id: 't-big',
+      title: 'Write literature review draft',
+      description: '',
+      estimatedMinutes: 45,
+      priority: 'high',
+      completed: false,
+    });
+    expect(fallback.length).toBe(4);
+    expect(fallback.every((m) => m.estimatedMinutes >= 5 && m.estimatedMinutes <= 15)).toBe(true);
+    expect(areAllMicroStepsComplete(fallback)).toBe(false);
+
+    const allDone = fallback.map((m) => ({ ...m, completed: true }));
+    expect(areAllMicroStepsComplete(allDone)).toBe(true);
+
+    const manual = createMicroStep('  Check citations  ', 8);
+    expect(manual.title).toBe('Check citations');
+    expect(manual.estimatedMinutes).toBe(8);
+    expect(manual.completed).toBe(false);
+  });
+
+  it('splits a subtask into 5-15m micro-steps via AI client', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      subtasks: [
+                        {
+                          title: 'List 3 key papers',
+                          description: 'Find abstracts.',
+                          estimatedMinutes: 10,
+                          priority: 'high',
+                        },
+                        {
+                          title: 'Summarize main thesis of each',
+                          description: '2 sentences per paper.',
+                          estimatedMinutes: 15,
+                          priority: 'medium',
+                        },
+                      ],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const steps = await breakDownIntoMicroStepsWithAI(
+      'Research Paper',
+      'Write a short literature review.',
+      sampleAssignment.subtasks[1],
+      {
+        ...DEFAULT_SETTINGS,
+        provider: 'gemini',
+        apiKeys: { gemini: 'test-key', openai: '' },
+      },
+    );
+
+    expect(steps).toHaveLength(2);
+    expect(steps[0].title).toBe('List 3 key papers');
+    expect(steps[0].completed).toBe(false);
+    expect(steps[1].estimatedMinutes).toBe(15);
+  });
+});
+
+describe('timerUtils & timer storage persistence', () => {
+  it('computes elapsed/remaining time across idle suspension, pause, +5m, and reset', async () => {
+    const startMs = 1_000_000;
+    const timer = createTimerState({
+      assignmentId: 'a1',
+      subtaskId: 's2',
+      durationMinutes: 10,
+      mode: 'countdown',
+      nowMs: startMs,
+    });
+
+    await saveActiveTimer(timer);
+    const loaded = await getActiveTimer();
+    expect(loaded?.subtaskId).toBe('s2');
+
+    // Simulate 2m 15s (135s) passing while side panel was closed
+    const snap1 = computeTimerSnapshot(loaded!, startMs + 135_000);
+    expect(snap1.totalElapsedSeconds).toBe(135);
+    expect(snap1.remainingSeconds).toBe(465);
+    expect(snap1.unflushedElapsedSeconds).toBe(135);
+    expect(formatTimerClock(snap1.remainingSeconds)).toBe('07:45');
+
+    // Pause records 135s and resets unflushed delta
+    const paused = pauseTimerState(loaded!, startMs + 135_000);
+    expect(paused.deltaSecondsToRecord).toBe(135);
+    expect(paused.nextTimer.flushedElapsedSeconds).toBe(135);
+
+    // Add +5 minutes
+    const plus5 = addMinutesToTimerState(paused.nextTimer, 5, startMs + 140_000);
+    expect(plus5.nextTimer.targetSeconds).toBe(900);
+    expect(plus5.deltaSecondsToRecord).toBe(0);
+
+    // Finish full countdown
+    const finishedSnap = computeTimerSnapshot(
+      { ...plus5.nextTimer, status: 'running', startedAtMs: startMs + 140_000 },
+      startMs + 1_200_000,
+    );
+    expect(finishedSnap.isFinished).toBe(true);
+    expect(finishedSnap.remainingSeconds).toBe(0);
+    expect(finishedSnap.unflushedElapsedSeconds).toBe(765);
+
+    const reset = resetTimerState(plus5.nextTimer);
+    expect(reset.nextTimer.accumulatedElapsedSeconds).toBe(0);
+    expect(formatActualTimeSpent(900)).toBe('15m');
+
+    await clearActiveTimer();
+    expect(await getActiveTimer()).toBeNull();
+
+    // Backward-compatible settings defaults
+    const s = await getSettings();
+    expect(s.defaultFocusMode).toBe(false);
+    expect(s.timerSoundEnabled).toBe(true);
   });
 });

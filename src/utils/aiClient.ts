@@ -1,6 +1,7 @@
 import type {
   AIAssignmentOutput,
   Confidence,
+  MicroStep,
   Priority,
   Subtask,
   UserSettings,
@@ -756,16 +757,14 @@ const SUBTASK_SPLIT_GEMINI_SCHEMA = {
   },
 };
 
-export async function breakDownSubtaskWithAI(
+async function requestSplitItems(
+  systemPrompt: string,
   assignmentTitle: string,
   assignmentSummary: string,
   subtask: Subtask,
   settings: UserSettings,
-): Promise<Subtask[]> {
+): Promise<Array<Record<string, unknown>>> {
   const { provider, apiKey, model } = getActiveCredentials(settings);
-
-  const systemPrompt =
-    'You are Assignable. Break a single complex assignment subtask into 2 to 5 smaller, concrete, sequential micro-steps with realistic minute estimates that roughly add up to the parent subtask effort.';
 
   const userText = [
     `Assignment: ${assignmentTitle}`,
@@ -808,7 +807,26 @@ export async function breakDownSubtaskWithAI(
     throw new Error('Could not parse AI subtask breakdown.');
   }
 
-  const items = Array.isArray(parsed.subtasks) ? parsed.subtasks : [];
+  return Array.isArray(parsed.subtasks) ? parsed.subtasks : [];
+}
+
+export async function breakDownSubtaskWithAI(
+  assignmentTitle: string,
+  assignmentSummary: string,
+  subtask: Subtask,
+  settings: UserSettings,
+): Promise<Subtask[]> {
+  const systemPrompt =
+    'You are Assignable. Break a single complex assignment subtask into 2 to 5 smaller, concrete, sequential steps with realistic minute estimates that roughly add up to the parent subtask effort.';
+
+  const items = await requestSplitItems(
+    systemPrompt,
+    assignmentTitle,
+    assignmentSummary,
+    subtask,
+    settings,
+  );
+
   const children: Subtask[] = items
     .map((item): Subtask | null => {
       const title = typeof item.title === 'string' ? item.title.trim() : '';
@@ -834,4 +852,47 @@ export async function breakDownSubtaskWithAI(
   }
 
   return children;
+}
+
+export async function breakDownIntoMicroStepsWithAI(
+  assignmentTitle: string,
+  assignmentSummary: string,
+  subtask: Subtask,
+  settings: UserSettings,
+): Promise<MicroStep[]> {
+  const systemPrompt =
+    'You are Assignable, an anti-procrastination coach. Break this single task into 2 to 5 tiny, ultra-concrete micro-steps (5 to 15 minutes each) that eliminate ambiguity and make starting effortless. Their minute estimates should reasonably add up to the parent task effort.';
+
+  const items = await requestSplitItems(
+    systemPrompt,
+    assignmentTitle,
+    assignmentSummary,
+    subtask,
+    settings,
+  );
+
+  const microSteps: MicroStep[] = items
+    .map((item): MicroStep | null => {
+      const title = typeof item.title === 'string' ? item.title.trim() : '';
+      if (!title) return null;
+      const est = Number(item.estimatedMinutes);
+      const clampedMins =
+        Number.isFinite(est) && est > 0
+          ? Math.max(3, Math.min(20, Math.round(est)))
+          : 10;
+      return {
+        id: generateId(),
+        title,
+        estimatedMinutes: clampedMins,
+        completed: false,
+      };
+    })
+    .filter((m): m is MicroStep => m !== null)
+    .slice(0, 5);
+
+  if (microSteps.length === 0) {
+    throw new Error('AI did not return micro-steps. Try the quick local template instead.');
+  }
+
+  return microSteps;
 }

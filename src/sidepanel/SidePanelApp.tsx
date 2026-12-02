@@ -8,9 +8,12 @@ import {
   FileUp,
   Layers,
   Moon,
+  Pause,
+  Play,
   Settings as SettingsIcon,
   Sparkles,
   Sun,
+  Timer,
 } from 'lucide-react';
 import { AssignmentCard } from '../components/AssignmentCard';
 import { AssignmentDetailView } from '../components/AssignmentDetailView';
@@ -27,15 +30,19 @@ import { useTheme } from '../hooks/useTheme';
 import type {
   ActionResponse,
   ActiveTabInfo,
+  ActiveTimerState,
   Assignment,
   ExtensionMessage,
   InspectedPage,
   PendingIngestion,
   QueuedShot,
+  Subtask,
+  TimerMode,
   UserSettings,
 } from '../types';
 import {
   analyzeAssignmentWithAI,
+  breakDownIntoMicroStepsWithAI,
   breakDownSubtaskWithAI,
   isAbortError,
 } from '../utils/aiClient';
@@ -48,21 +55,39 @@ import {
 } from '../utils/docxParser';
 import { stitchImagesVertically } from '../utils/imageStitcher';
 import {
+  createMicroStep,
+  generateFallbackMicroSteps,
+} from '../utils/microSteps';
+import {
   extractPdfSelectedPages,
   fetchPdfArrayBuffer,
   inspectPdfDocument,
 } from '../utils/pdfParser';
 import { groupSubtasksForDisplay } from '../utils/subtaskGrouping';
 import {
+  addMinutesToTimerState,
+  computeTimerSnapshot,
+  createTimerState,
+  formatTimerClock,
+  pauseTimerState,
+  playGentleTimerChime,
+  resetTimerState,
+  resumeTimerState,
+} from '../utils/timerUtils';
+import {
+  applyBufferMinutes,
+  clearActiveTimer,
   clearPendingIngestion,
   clearQueuedShots,
   consumePendingIngestion,
   DEFAULT_SETTINGS,
   deleteAssignment,
+  getActiveTimer,
   getAssignments,
   getMultiCaptureMode,
   getQueuedShots,
   getSettings,
+  saveActiveTimer,
   saveQueuedShots,
   saveSettings,
   setMultiCaptureMode,
@@ -100,11 +125,21 @@ export const SidePanelApp: React.FC = () => {
   const [analysisStage, setAnalysisStage] = useState('');
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const [breakingSubtaskId, setBreakingSubtaskId] = useState<string | null>(null);
+  const [generatingMicroForId, setGeneratingMicroForId] = useState<string | null>(null);
+  const [microStepErrorById, setMicroStepErrorById] = useState<
+    Record<string, string | null>
+  >({});
+  const [activeTimer, setActiveTimer] = useState<ActiveTimerState | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const processedIdsRef = useRef<Set<string>>(new Set());
   const settingsRef = useRef<UserSettings>(settings);
   settingsRef.current = settings;
+  const assignmentsRef = useRef<Assignment[]>(assignments);
+  assignmentsRef.current = assignments;
+  const activeTimerRef = useRef<ActiveTimerState | null>(activeTimer);
+  activeTimerRef.current = activeTimer;
   const analysisAbortRef = useRef<AbortController | null>(null);
   const analysisRunIdRef = useRef(0);
 
@@ -451,23 +486,38 @@ export const SidePanelApp: React.FC = () => {
         const next = changes[STORAGE_KEYS.QUEUED_SHOTS].newValue;
         setQueuedShots(Array.isArray(next) ? (next as QueuedShot[]) : []);
       }
+      if (changes[STORAGE_KEYS.ACTIVE_TIMER]) {
+        const nextTimer = changes[STORAGE_KEYS.ACTIVE_TIMER].newValue;
+        setActiveTimer(
+          nextTimer ? (nextTimer as ActiveTimerState) : null,
+        );
+      }
     };
 
     void (async () => {
-      const [loadedAssignments, loadedSettings, multiMode, shots, b] =
-        await Promise.all([
-          getAssignments(),
-          getSettings(),
-          getMultiCaptureMode(),
-          getQueuedShots(),
-          getBrowser(),
-        ]);
+      const [
+        loadedAssignments,
+        loadedSettings,
+        multiMode,
+        shots,
+        loadedTimer,
+        b,
+      ] = await Promise.all([
+        getAssignments(),
+        getSettings(),
+        getMultiCaptureMode(),
+        getQueuedShots(),
+        getActiveTimer(),
+        getBrowser(),
+      ]);
       if (!mounted) return;
       setAssignments(loadedAssignments);
       setSettings(loadedSettings);
       settingsRef.current = loadedSettings;
       setMultiCaptureModeState(multiMode);
       setQueuedShots(shots);
+      setActiveTimer(loadedTimer);
+      setNowMs(Date.now());
 
       if (b) {
         b.runtime.onMessage.addListener(onMessage);
@@ -495,6 +545,68 @@ export const SidePanelApp: React.FC = () => {
       detachListeners?.();
     };
   }, [handlePendingIngestion, refreshActiveTabInfo]);
+
+  const recordSubtaskElapsedSeconds = useCallback(
+    async (assignmentId: string, subtaskId: string, deltaSeconds: number) => {
+      if (deltaSeconds <= 0) return;
+      const targetAssignment = assignmentsRef.current.find(
+        (a) => a.id === assignmentId,
+      );
+      if (!targetAssignment) return;
+
+      const updated: Assignment = {
+        ...targetAssignment,
+        subtasks: targetAssignment.subtasks.map((s) =>
+          s.id === subtaskId
+            ? { ...s, actualSeconds: (s.actualSeconds ?? 0) + deltaSeconds }
+            : s,
+        ),
+        updatedAt: new Date().toISOString(),
+      };
+      const nextList = await upsertAssignment(updated);
+      setAssignments(nextList);
+    },
+    [],
+  );
+
+  // Tick active timer every second and auto-finalize countdown completion
+  useEffect(() => {
+    if (!activeTimer || activeTimer.status !== 'running') return;
+
+    const checkTick = () => {
+      const currentNow = Date.now();
+      setNowMs(currentNow);
+
+      const latest = activeTimerRef.current;
+      if (!latest || latest.status !== 'running') return;
+
+      const snap = computeTimerSnapshot(latest, currentNow);
+      if (latest.mode === 'countdown' && snap.isFinished) {
+        const completedTimer: ActiveTimerState = {
+          ...latest,
+          status: 'completed',
+          accumulatedElapsedSeconds: snap.totalElapsedSeconds,
+          flushedElapsedSeconds: snap.totalElapsedSeconds,
+          startedAtMs: null,
+        };
+        setActiveTimer(completedTimer);
+        activeTimerRef.current = completedTimer;
+        void saveActiveTimer(completedTimer);
+        void recordSubtaskElapsedSeconds(
+          latest.assignmentId,
+          latest.subtaskId,
+          snap.unflushedElapsedSeconds,
+        );
+        if (settingsRef.current.timerSoundEnabled) {
+          playGentleTimerChime();
+        }
+      }
+    };
+
+    checkTick();
+    const interval = window.setInterval(checkTick, 1000);
+    return () => window.clearInterval(interval);
+  }, [activeTimer?.status, activeTimer?.subtaskId, recordSubtaskElapsedSeconds]);
 
   const handleToggleMultiCapture = async () => {
     const next = !multiCaptureMode;
@@ -731,6 +843,214 @@ export const SidePanelApp: React.FC = () => {
     setSettings(next);
     settingsRef.current = next;
     await saveSettings(next);
+  };
+
+  const handleStartTimer = async (
+    subtask: Subtask,
+    mode: TimerMode = 'countdown',
+    warmUp = false,
+  ) => {
+    if (!selectedAssignment) return;
+    const now = Date.now();
+
+    // Flush any previously running/paused timer before switching subtasks
+    if (activeTimerRef.current) {
+      const { nextTimer, deltaSecondsToRecord } = pauseTimerState(
+        activeTimerRef.current,
+        now,
+      );
+      await recordSubtaskElapsedSeconds(
+        nextTimer.assignmentId,
+        nextTimer.subtaskId,
+        deltaSecondsToRecord,
+      );
+    }
+
+    const durationMinutes = warmUp
+      ? 5
+      : applyBufferMinutes(
+          subtask.estimatedMinutes,
+          settingsRef.current.bufferMultiplier,
+        );
+
+    const created = createTimerState({
+      assignmentId: selectedAssignment.id,
+      subtaskId: subtask.id,
+      durationMinutes,
+      mode,
+      autoStart: true,
+      isWarmUp: warmUp,
+      nowMs: now,
+    });
+    setNowMs(now);
+    setActiveTimer(created);
+    await saveActiveTimer(created);
+  };
+
+  const handlePauseTimer = async () => {
+    const current = activeTimerRef.current;
+    if (!current) return;
+    const now = Date.now();
+    const { nextTimer, deltaSecondsToRecord } = pauseTimerState(current, now);
+    setNowMs(now);
+    setActiveTimer(nextTimer);
+    await saveActiveTimer(nextTimer);
+    await recordSubtaskElapsedSeconds(
+      current.assignmentId,
+      current.subtaskId,
+      deltaSecondsToRecord,
+    );
+  };
+
+  const handleResumeTimer = async () => {
+    const current = activeTimerRef.current;
+    if (!current) return;
+    const now = Date.now();
+    const next = resumeTimerState(current, now);
+    setNowMs(now);
+    setActiveTimer(next);
+    await saveActiveTimer(next);
+  };
+
+  const handleResetTimer = async () => {
+    const current = activeTimerRef.current;
+    if (!current) return;
+    const { nextTimer, deltaSecondsToRecord } = resetTimerState(current);
+    setActiveTimer(nextTimer);
+    await saveActiveTimer(nextTimer);
+    await recordSubtaskElapsedSeconds(
+      current.assignmentId,
+      current.subtaskId,
+      deltaSecondsToRecord,
+    );
+  };
+
+  const handleAddFiveMin = async () => {
+    const current = activeTimerRef.current;
+    if (!current) return;
+    const now = Date.now();
+    const { nextTimer, deltaSecondsToRecord } = addMinutesToTimerState(
+      current,
+      5,
+      now,
+    );
+    setNowMs(now);
+    setActiveTimer(nextTimer);
+    await saveActiveTimer(nextTimer);
+    await recordSubtaskElapsedSeconds(
+      current.assignmentId,
+      current.subtaskId,
+      deltaSecondsToRecord,
+    );
+  };
+
+  const handleSwitchTimerMode = async (mode: TimerMode) => {
+    const current = activeTimerRef.current;
+    if (!current || current.mode === mode) return;
+    const now = Date.now();
+    const { nextTimer, deltaSecondsToRecord } = pauseTimerState(current, now);
+    const switched: ActiveTimerState = {
+      ...nextTimer,
+      mode,
+      status: 'paused',
+    };
+    setNowMs(now);
+    setActiveTimer(switched);
+    await saveActiveTimer(switched);
+    await recordSubtaskElapsedSeconds(
+      current.assignmentId,
+      current.subtaskId,
+      deltaSecondsToRecord,
+    );
+  };
+
+  const handleDismissTimer = async () => {
+    const current = activeTimerRef.current;
+    if (current) {
+      const { deltaSecondsToRecord } = pauseTimerState(current, Date.now());
+      await recordSubtaskElapsedSeconds(
+        current.assignmentId,
+        current.subtaskId,
+        deltaSecondsToRecord,
+      );
+    }
+    setActiveTimer(null);
+    await clearActiveTimer();
+  };
+
+  const updateSubtaskMicroSteps = async (
+    subtaskId: string,
+    updater: (existing: NonNullable<Subtask['microSteps']>) => NonNullable<Subtask['microSteps']>,
+  ) => {
+    if (!selectedAssignment) return;
+    const updated: Assignment = {
+      ...selectedAssignment,
+      subtasks: selectedAssignment.subtasks.map((s) =>
+        s.id === subtaskId
+          ? { ...s, microSteps: updater(s.microSteps ?? []) }
+          : s,
+      ),
+      updatedAt: new Date().toISOString(),
+    };
+    await handleUpdateAssignment(updated);
+  };
+
+  const handleGenerateMicroSteps = async (subtaskId: string) => {
+    if (!selectedAssignment) return;
+    const target = selectedAssignment.subtasks.find((s) => s.id === subtaskId);
+    if (!target) return;
+
+    setMicroStepErrorById((prev) => ({ ...prev, [subtaskId]: null }));
+    setGeneratingMicroForId(subtaskId);
+    try {
+      const microSteps = await breakDownIntoMicroStepsWithAI(
+        selectedAssignment.assignmentTitle,
+        selectedAssignment.summary,
+        target,
+        settingsRef.current,
+      );
+      await updateSubtaskMicroSteps(subtaskId, () => microSteps);
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Could not generate AI micro-steps.';
+      setMicroStepErrorById((prev) => ({ ...prev, [subtaskId]: msg }));
+    } finally {
+      setGeneratingMicroForId(null);
+    }
+  };
+
+  const handleFallbackMicroSteps = (subtaskId: string) => {
+    if (!selectedAssignment) return;
+    const target = selectedAssignment.subtasks.find((s) => s.id === subtaskId);
+    if (!target) return;
+    const starterSteps = generateFallbackMicroSteps(target);
+    setMicroStepErrorById((prev) => ({ ...prev, [subtaskId]: null }));
+    void updateSubtaskMicroSteps(subtaskId, () => starterSteps);
+  };
+
+  const handleToggleMicroStep = (subtaskId: string, microId: string) => {
+    void updateSubtaskMicroSteps(subtaskId, (existing) =>
+      existing.map((m) =>
+        m.id === microId ? { ...m, completed: !m.completed } : m,
+      ),
+    );
+  };
+
+  const handleAddMicroStep = (
+    subtaskId: string,
+    title: string,
+    minutes: number,
+  ) => {
+    const step = createMicroStep(title, minutes);
+    void updateSubtaskMicroSteps(subtaskId, (existing) => [...existing, step]);
+  };
+
+  const handleDeleteMicroStep = (subtaskId: string, microId: string) => {
+    void updateSubtaskMicroSteps(subtaskId, (existing) =>
+      existing.filter((m) => m.id !== microId),
+    );
   };
 
   const toggleQuickTheme = async () => {
@@ -1000,13 +1320,97 @@ export const SidePanelApp: React.FC = () => {
           <AssignmentDetailView
             assignment={selectedAssignment}
             bufferMultiplier={settings.bufferMultiplier}
+            defaultFocusMode={settings.defaultFocusMode}
             breakingSubtaskId={breakingSubtaskId}
+            generatingMicroForId={generatingMicroForId}
+            microStepErrorById={microStepErrorById}
+            activeTimer={activeTimer}
+            nowMs={nowMs}
             onBack={() => setSelectedId(null)}
             onUpdate={(updated) => void handleUpdateAssignment(updated)}
             onBreakdownSubtask={handleBreakdownSubtask}
+            onGenerateMicroSteps={handleGenerateMicroSteps}
+            onFallbackMicroSteps={handleFallbackMicroSteps}
+            onToggleMicroStep={handleToggleMicroStep}
+            onAddMicroStep={handleAddMicroStep}
+            onDeleteMicroStep={handleDeleteMicroStep}
+            onStartTimer={(subtask, mode, warmUp) =>
+              void handleStartTimer(subtask, mode, warmUp)
+            }
+            onPauseTimer={() => void handlePauseTimer()}
+            onResumeTimer={() => void handleResumeTimer()}
+            onResetTimer={() => void handleResetTimer()}
+            onAddFiveMin={() => void handleAddFiveMin()}
+            onSwitchTimerMode={(mode) => void handleSwitchTimerMode(mode)}
+            onDismissTimer={() => void handleDismissTimer()}
           />
         ) : (
           <section className="space-y-3">
+            {/* Persistent Active Timer Bar when browsing Dashboard */}
+            {activeTimer && (() => {
+              const timerAssign = assignments.find(
+                (a) => a.id === activeTimer.assignmentId,
+              );
+              const timerTask = timerAssign?.subtasks.find(
+                (s) => s.id === activeTimer.subtaskId,
+              );
+              if (!timerAssign || !timerTask) return null;
+              const snap = computeTimerSnapshot(activeTimer, nowMs);
+              const displaySec =
+                activeTimer.mode === 'countdown'
+                  ? snap.remainingSeconds
+                  : snap.totalElapsedSeconds;
+              const isRunning = activeTimer.status === 'running' && !snap.isFinished;
+
+              return (
+                <div className="rounded-xl border border-brand-500/45 bg-brand-50/85 dark:bg-emerald-950/35 px-3 py-2.5 flex items-center justify-between gap-2 shadow-soft">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(timerAssign.id)}
+                    className="min-w-0 flex items-center gap-2 text-left"
+                  >
+                    <Timer className="w-4 h-4 text-brand-700 dark:text-brand-400 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold text-slate-900 dark:text-slate-100 truncate">
+                        {timerTask.title}
+                      </div>
+                      <div className="text-[10px] font-mono text-brand-800 dark:text-brand-300">
+                        {formatTimerClock(displaySec)} · {timerAssign.assignmentTitle}
+                      </div>
+                    </div>
+                  </button>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {isRunning ? (
+                      <button
+                        type="button"
+                        onClick={() => void handlePauseTimer()}
+                        className="p-1.5 rounded-lg bg-amber-400 text-slate-950"
+                        aria-label="Pause active timer"
+                      >
+                        <Pause className="w-3 h-3 fill-current" />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void handleResumeTimer()}
+                        className="p-1.5 rounded-lg bg-brand-400 text-slate-950"
+                        aria-label="Resume active timer"
+                      >
+                        <Play className="w-3 h-3 fill-current" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedId(timerAssign.id)}
+                      className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold"
+                    >
+                      Open
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 Active Assignments ({sortedAssignments.length})

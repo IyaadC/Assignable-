@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -10,24 +10,66 @@ import {
   Clock,
   Copy,
   GripVertical,
+  ListChecks,
+  ListTodo,
+  Play,
   Plus,
   Sparkles,
+  Timer,
   Trash2,
+  Zap,
 } from 'lucide-react';
-import type { Assignment, BufferMultiplier, Priority, Subtask } from '../types';
+import type {
+  ActiveTimerState,
+  Assignment,
+  BufferMultiplier,
+  Priority,
+  Subtask,
+  TimerMode,
+} from '../types';
 import { formatMinutes, getDeadlineBadge } from '../utils/dateUtils';
 import { assignmentToIcs, assignmentToMarkdown } from '../utils/exporters';
+import {
+  completeAndAdvanceFocus,
+  resolveFocusSubtask,
+  skipCurrentFocusSubtask,
+} from '../utils/focusUtils';
 import { applyBufferMinutes } from '../utils/storage';
 import { groupSubtasksForDisplay } from '../utils/subtaskGrouping';
+import {
+  computeTimerSnapshot,
+  formatActualTimeSpent,
+  formatTimerClock,
+} from '../utils/timerUtils';
 import { DeadlinePickerPopover } from './DeadlinePickerPopover';
+import { FocusSpotlightView } from './FocusSpotlightView';
+import { MicroStepsPanel } from './MicroStepsPanel';
+import { SubtaskTimerWidget } from './SubtaskTimerWidget';
 
 interface AssignmentDetailViewProps {
   assignment: Assignment;
   bufferMultiplier: BufferMultiplier;
+  defaultFocusMode: boolean;
   breakingSubtaskId: string | null;
+  generatingMicroForId: string | null;
+  microStepErrorById: Record<string, string | null>;
+  activeTimer: ActiveTimerState | null;
+  nowMs: number;
   onBack: () => void;
   onUpdate: (updated: Assignment) => void;
   onBreakdownSubtask: (subtaskId: string) => Promise<void>;
+  onGenerateMicroSteps: (subtaskId: string) => Promise<void>;
+  onFallbackMicroSteps: (subtaskId: string) => void;
+  onToggleMicroStep: (subtaskId: string, microId: string) => void;
+  onAddMicroStep: (subtaskId: string, title: string, minutes: number) => void;
+  onDeleteMicroStep: (subtaskId: string, microId: string) => void;
+  onStartTimer: (subtask: Subtask, mode?: TimerMode, warmUp?: boolean) => void;
+  onPauseTimer: () => void;
+  onResumeTimer: () => void;
+  onResetTimer: () => void;
+  onAddFiveMin: () => void;
+  onSwitchTimerMode: (mode: TimerMode) => void;
+  onDismissTimer: () => void;
 }
 
 const PRIORITY_STYLES: Record<Priority, string> = {
@@ -40,11 +82,31 @@ const PRIORITY_STYLES: Record<Priority, string> = {
 export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
   assignment,
   bufferMultiplier,
+  defaultFocusMode,
   breakingSubtaskId,
+  generatingMicroForId,
+  microStepErrorById,
+  activeTimer,
+  nowMs,
   onBack,
   onUpdate,
   onBreakdownSubtask,
+  onGenerateMicroSteps,
+  onFallbackMicroSteps,
+  onToggleMicroStep,
+  onAddMicroStep,
+  onDeleteMicroStep,
+  onStartTimer,
+  onPauseTimer,
+  onResumeTimer,
+  onResetTimer,
+  onAddFiveMin,
+  onSwitchTimerMode,
+  onDismissTimer,
 }) => {
+  const [focusMode, setFocusMode] = useState(defaultFocusMode);
+  const [focusSubtaskId, setFocusSubtaskId] = useState<string | null>(null);
+  const [skippedFocusIds, setSkippedFocusIds] = useState<string[]>([]);
   const [editingMinutesId, setEditingMinutesId] = useState<string | null>(null);
   const [minutesDraft, setMinutesDraft] = useState<string>('');
   const [addingSubtask, setAddingSubtask] = useState(false);
@@ -54,6 +116,11 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
   const [newPriority, setNewPriority] = useState<Priority>('medium');
   const [copiedMarkdown, setCopiedMarkdown] = useState(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    setFocusSubtaskId(null);
+    setSkippedFocusIds([]);
+  }, [assignment.id]);
 
   const badge = getDeadlineBadge(assignment.deadline.isoDate);
 
@@ -178,10 +245,42 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  const focusSelection = resolveFocusSubtask(
+    assignment.subtasks,
+    focusSubtaskId,
+    skippedFocusIds,
+  );
+
+  const handleFocusDoneAndNext = (subtaskId: string) => {
+    const res = completeAndAdvanceFocus(
+      assignment.subtasks,
+      subtaskId,
+      skippedFocusIds,
+    );
+    commitUpdate({ subtasks: res.subtasks });
+    setFocusSubtaskId(res.nextSubtask?.id ?? null);
+    setSkippedFocusIds(res.skippedIds);
+  };
+
+  const handleFocusSkip = (subtaskId: string) => {
+    const res = skipCurrentFocusSubtask(
+      assignment.subtasks,
+      subtaskId,
+      skippedFocusIds,
+    );
+    setFocusSubtaskId(res.activeSubtask?.id ?? null);
+    setSkippedFocusIds(res.skippedIds);
+  };
+
+  const activeTimerSubtask =
+    activeTimer && activeTimer.assignmentId === assignment.id
+      ? assignment.subtasks.find((s) => s.id === activeTimer.subtaskId) ?? null
+      : null;
+
   return (
     <div className="space-y-4 pb-6">
       {/* Top Bar */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         <button
           type="button"
           onClick={onBack}
@@ -192,10 +291,38 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
         </button>
 
         <div className="flex items-center gap-1.5">
+          {/* Focus Mode Toggle */}
+          <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-0.5">
+            <button
+              type="button"
+              onClick={() => setFocusMode(false)}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold transition-colors ${
+                !focusMode
+                  ? 'bg-slate-200/80 dark:bg-slate-800 text-slate-900 dark:text-slate-100'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800'
+              }`}
+            >
+              <ListTodo className="w-3 h-3" />
+              List
+            </button>
+            <button
+              type="button"
+              onClick={() => setFocusMode(true)}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-bold transition-colors ${
+                focusMode
+                  ? 'bg-brand-400 text-slate-950'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800'
+              }`}
+            >
+              <Zap className="w-3 h-3" />
+              Focus
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={handleCopyMarkdown}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:border-brand-500 dark:hover:border-brand-400 transition-colors"
+            className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:border-brand-500 dark:hover:border-brand-400 transition-colors"
             title="Copy checklist as Markdown for Notion or Obsidian"
           >
             {copiedMarkdown ? (
@@ -206,7 +333,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
             ) : (
               <>
                 <Copy className="w-3.5 h-3.5" />
-                Markdown
+                MD
               </>
             )}
           </button>
@@ -222,6 +349,35 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
           </button>
         </div>
       </div>
+
+      {focusMode ? (
+        <FocusSpotlightView
+          assignment={assignment}
+          activeSubtask={focusSelection.activeSubtask}
+          remainingCount={focusSelection.remainingCount}
+          bufferMultiplier={bufferMultiplier}
+          activeTimer={activeTimer}
+          nowMs={nowMs}
+          generatingMicroForId={generatingMicroForId}
+          microStepErrorById={microStepErrorById}
+          onDoneAndNext={handleFocusDoneAndNext}
+          onSkip={handleFocusSkip}
+          onShowFullChecklist={() => setFocusMode(false)}
+          onStartWarmUp={(subtask) => onStartTimer(subtask, 'countdown', true)}
+          onStartTimer={onStartTimer}
+          onPauseTimer={onPauseTimer}
+          onResumeTimer={onResumeTimer}
+          onResetTimer={onResetTimer}
+          onAddFiveMin={onAddFiveMin}
+          onSwitchTimerMode={onSwitchTimerMode}
+          onGenerateMicroSteps={(id) => void onGenerateMicroSteps(id)}
+          onFallbackMicroSteps={onFallbackMicroSteps}
+          onToggleMicroStep={onToggleMicroStep}
+          onAddMicroStep={onAddMicroStep}
+          onDeleteMicroStep={onDeleteMicroStep}
+        />
+      ) : (
+        <>
 
       {/* Editable Title & Course */}
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-soft space-y-3">
@@ -345,6 +501,27 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Pinned Subtask Timer (when active for this assignment) */}
+      {activeTimerSubtask && (
+        <SubtaskTimerWidget
+          compact
+          subtask={activeTimerSubtask}
+          activeTimer={activeTimer}
+          nowMs={nowMs}
+          bufferedMinutes={applyBufferMinutes(
+            activeTimerSubtask.estimatedMinutes,
+            bufferMultiplier,
+          )}
+          onStart={(mode, warmUp) => onStartTimer(activeTimerSubtask, mode, warmUp)}
+          onPause={onPauseTimer}
+          onResume={onResumeTimer}
+          onReset={onResetTimer}
+          onAddFiveMin={onAddFiveMin}
+          onSwitchMode={onSwitchTimerMode}
+          onDismiss={onDismissTimer}
+        />
+      )}
 
       {/* Interactive Subtask Checklist */}
       <div className="space-y-2">
@@ -550,7 +727,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
 
                       {/* Action row */}
                       <div className="flex items-center justify-between pt-1">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <span
                             className={`px-1.5 py-0.5 rounded border text-[10px] font-medium capitalize ${
                               PRIORITY_STYLES[task.priority]
@@ -559,21 +736,82 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                             {task.priority}
                           </span>
 
+                          {(task.actualSeconds ?? 0) >= 10 && (
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                              Spent {formatActualTimeSpent(task.actualSeconds)}
+                            </span>
+                          )}
+
                           {!task.completed && (
-                            <button
-                              type="button"
-                              disabled={isBreaking}
-                              onClick={() => void onBreakdownSubtask(task.id)}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold text-brand-800 dark:text-brand-300 bg-brand-100/90 dark:bg-brand-900/45 hover:bg-brand-200 dark:hover:bg-brand-900/75 disabled:opacity-50 transition-colors"
-                              title="Use AI to split this step into smaller tasks"
-                            >
-                              <Sparkles className={`w-2.5 h-2.5 ${isBreaking ? 'animate-spin' : ''}`} />
-                              {isBreaking ? 'Splitting...' : 'Break down further'}
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (activeTimer?.subtaskId === task.id) {
+                                    if (activeTimer.status === 'running') {
+                                      onPauseTimer();
+                                    } else {
+                                      onResumeTimer();
+                                    }
+                                  } else {
+                                    onStartTimer(task, 'countdown', false);
+                                  }
+                                }}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold transition-colors ${
+                                  activeTimer?.subtaskId === task.id &&
+                                  activeTimer.status === 'running'
+                                    ? 'bg-amber-400 text-slate-950'
+                                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-brand-100 dark:hover:bg-brand-900/40'
+                                }`}
+                                title="Start or pause timer on this subtask"
+                              >
+                                {activeTimer?.subtaskId === task.id ? (
+                                  <>
+                                    <Timer className="w-2.5 h-2.5" />
+                                    {formatTimerClock(
+                                      activeTimer.mode === 'countdown'
+                                        ? computeTimerSnapshot(activeTimer, nowMs)
+                                            .remainingSeconds
+                                        : computeTimerSnapshot(activeTimer, nowMs)
+                                            .totalElapsedSeconds,
+                                    )}
+                                  </>
+                                ) : (
+                                  <>
+                                    <Play className="w-2.5 h-2.5" />
+                                    Timer
+                                  </>
+                                )}
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={generatingMicroForId === task.id}
+                                onClick={() => void onGenerateMicroSteps(task.id)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-brand-100 dark:hover:bg-brand-900/40 disabled:opacity-50 transition-colors"
+                                title="Break this subtask into tiny 5-15m micro-steps"
+                              >
+                                <ListChecks className="w-2.5 h-2.5" />
+                                {generatingMicroForId === task.id
+                                  ? 'Micro...'
+                                  : 'Micro-steps'}
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={isBreaking}
+                                onClick={() => void onBreakdownSubtask(task.id)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold text-brand-800 dark:text-brand-300 bg-brand-100/90 dark:bg-brand-900/45 hover:bg-brand-200 dark:hover:bg-brand-900/75 disabled:opacity-50 transition-colors"
+                                title="Use AI to split this step into smaller tasks"
+                              >
+                                <Sparkles className={`w-2.5 h-2.5 ${isBreaking ? 'animate-spin' : ''}`} />
+                                {isBreaking ? 'Splitting...' : 'Break down further'}
+                              </button>
+                            </>
                           )}
                         </div>
 
-                        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
                           <span
                             className="p-1 text-slate-300 dark:text-slate-600 cursor-grab"
                             title="Drag to reorder"
@@ -608,6 +846,24 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                           </button>
                         </div>
                       </div>
+
+                      <MicroStepsPanel
+                        subtask={task}
+                        isGenerating={generatingMicroForId === task.id}
+                        aiError={microStepErrorById[task.id]}
+                        onGenerateAI={() => void onGenerateMicroSteps(task.id)}
+                        onUseFallbackTemplate={() => onFallbackMicroSteps(task.id)}
+                        onToggleMicroStep={(microId) =>
+                          onToggleMicroStep(task.id, microId)
+                        }
+                        onAddMicroStep={(title, mins) =>
+                          onAddMicroStep(task.id, title, mins)
+                        }
+                        onDeleteMicroStep={(microId) =>
+                          onDeleteMicroStep(task.id, microId)
+                        }
+                        onCompleteParent={() => toggleSubtask(task.id)}
+                      />
                     </div>
                   </div>
                 </div>
@@ -681,6 +937,8 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
           })}
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

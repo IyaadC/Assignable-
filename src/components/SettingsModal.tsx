@@ -362,6 +362,52 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
           </div>
 
+          {/* Focus & Timer Preferences */}
+          <div className="space-y-2">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Focus &amp; Timer Preferences
+            </label>
+            <div className="space-y-2">
+              <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draft.defaultFocusMode}
+                  onChange={(e) =>
+                    setDraft({ ...draft, defaultFocusMode: e.target.checked })
+                  }
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-700 accent-brand-500"
+                />
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    Default to Single-Task Focus Mode
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                    Open assignments spotlighting one step at a time to reduce overwhelm.
+                  </p>
+                </div>
+              </label>
+
+              <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draft.timerSoundEnabled}
+                  onChange={(e) =>
+                    setDraft({ ...draft, timerSoundEnabled: e.target.checked })
+                  }
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-700 accent-brand-500"
+                />
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    Play gentle chime when subtask timer finishes
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                    Soft audio cue alongside the completion banner.
+                  </p>
+                </div>
+              </label>
+            </div>
+          </div>
+
           {/* Theme */}
           <div className="space-y-2">
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
