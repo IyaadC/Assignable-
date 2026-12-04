@@ -1,11 +1,17 @@
 import type {
   AIAssignmentOutput,
+  AIProvider,
   Confidence,
   MicroStep,
   Priority,
   Subtask,
   UserSettings,
 } from '../types';
+import {
+  BuiltInAiError,
+  inspectBuiltInAiCapability,
+  promptBuiltInAi,
+} from './builtInAi';
 
 export interface AnalyzeAssignmentInput {
   text?: string;
@@ -35,6 +41,47 @@ export const GEMINI_AVAILABLE_MODELS: Array<{ value: string; label: string }> = 
   { value: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash (Newer Multimodal)' },
   { value: 'gemini-4-argon', label: 'Gemini 4 Argon (Next-Gen)' },
   { value: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen (Next-Gen)' },
+];
+
+export const OPENROUTER_AVAILABLE_MODELS: Array<{ value: string; label: string }> = [
+  {
+    value: 'openrouter/free',
+    label: 'OpenRouter Free Auto-Router (Vision & Text)',
+  },
+  {
+    value: 'google/gemma-4-31b-it:free',
+    label: 'Gemma 4 31B Free (Multimodal)',
+  },
+  {
+    value: 'google/gemma-4-26b-a4b-it:free',
+    label: 'Gemma 4 26B A4B Free (Multimodal)',
+  },
+  { value: 'qwen/qwen3.8-27b:free', label: 'Qwen 3.8 27B Free (Multimodal)' },
+  {
+    value: 'nvidia/nemotron-3.5-super-vl:free',
+    label: 'Nemotron 3.5 Super VL Free (Vision)',
+  },
+];
+
+export const MISTRAL_AVAILABLE_MODELS: Array<{ value: string; label: string }> = [
+  {
+    value: 'mistral-small-latest',
+    label: 'Mistral Small Latest (Vision & Text)',
+  },
+  { value: 'ministral-14b-2512', label: 'Ministral 14B (Fast Vision)' },
+  { value: 'pixtral-large-2502', label: 'Pixtral Large (High Accuracy Vision)' },
+];
+
+export const OPENAI_AVAILABLE_MODELS: Array<{ value: string; label: string }> = [
+  { value: 'gpt-4o-mini', label: 'GPT-4o Mini (Fast & Cost-Effective)' },
+  { value: 'gpt-4o', label: 'GPT-4o (High Accuracy)' },
+];
+
+export const BUILTIN_AVAILABLE_MODELS: Array<{ value: string; label: string }> = [
+  {
+    value: 'gemini-nano',
+    label: 'Browser Built-in AI (On-Device, No API Key)',
+  },
 ];
 
 const VALID_PRIORITIES = new Set<Priority>(['high', 'medium', 'low']);
@@ -492,6 +539,7 @@ async function callGeminiWithFallback(
   apiKey: string,
   selectedModel: string,
   autoFallback: boolean,
+  fallbackOnRateLimit: boolean,
   systemPrompt: string,
   userText: string,
   images: string[],
@@ -522,11 +570,13 @@ async function callGeminiWithFallback(
       return { text, modelUsed: candidateModel };
     } catch (err) {
       if (err instanceof GeminiHttpError) {
-        if (err.retryable && i < models.length - 1) {
+        const shouldRetry =
+          err.retryable || (autoFallback && fallbackOnRateLimit && err.status === 429);
+        if (shouldRetry && i < models.length - 1) {
           lastRetryableError = err;
           continue;
         }
-        if (err.retryable && models.length > 1) {
+        if (shouldRetry && models.length > 1) {
           throw new Error(
             `All Gemini fallback models failed (${models.join(' -> ')}): ${err.message}`,
           );
@@ -539,64 +589,83 @@ async function callGeminiWithFallback(
   throw lastRetryableError ?? new Error('No Gemini models available to fulfill request.');
 }
 
-async function callOpenAI(
-  apiKey: string,
-  model: string,
-  systemPrompt: string,
-  userText: string,
-  images: string[],
-  schemaName: string,
-  schema: unknown,
-  externalSignal?: AbortSignal,
-): Promise<string> {
-  if (externalSignal?.aborted) {
+async function callOpenAICompatible(opts: {
+  providerLabel: string;
+  endpoint: string;
+  apiKey: string;
+  model: string;
+  systemPrompt: string;
+  userText: string;
+  images: string[];
+  schemaName: string;
+  schema: unknown;
+  strictSchema: boolean;
+  extraHeaders?: Record<string, string>;
+  externalSignal?: AbortSignal;
+}): Promise<string> {
+  if (opts.externalSignal?.aborted) {
     throw new DOMException('Processing was cancelled.', 'AbortError');
   }
-  const { signal, cleanup } = linkAbortSignals(externalSignal);
+  const { signal, cleanup } = linkAbortSignals(opts.externalSignal);
 
   const userContent: Array<Record<string, unknown>> = [
-    { type: 'text', text: userText },
-    ...images.map((url) => ({
+    { type: 'text', text: opts.userText },
+    ...opts.images.map((url) => ({
       type: 'image_url',
       image_url: { url, detail: 'high' },
     })),
   ];
 
+  const systemContent = opts.strictSchema
+    ? opts.systemPrompt
+    : `${opts.systemPrompt}\n\nReturn valid JSON matching this schema:\n${JSON.stringify(opts.schema)}`;
+
+  const responseFormat = opts.strictSchema
+    ? {
+        type: 'json_schema',
+        json_schema: {
+          name: opts.schemaName,
+          strict: true,
+          schema: opts.schema,
+        },
+      }
+    : { type: 'json_object' };
+
   try {
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    const response = await fetch(opts.endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: `Bearer ${opts.apiKey}`,
+        ...(opts.extraHeaders ?? {}),
       },
       signal,
       body: JSON.stringify({
-        model,
+        model: opts.model,
         temperature: 0.2,
         messages: [
-          { role: 'system', content: systemPrompt },
+          { role: 'system', content: systemContent },
           { role: 'user', content: userContent },
         ],
-        response_format: {
-          type: 'json_schema',
-          json_schema: {
-            name: schemaName,
-            strict: true,
-            schema,
-          },
-        },
+        response_format: responseFormat,
       }),
     });
 
     if (!response.ok) {
       const errorBody = await response.text().catch(() => '');
       if (response.status === 401 || response.status === 403) {
-        throw new Error('Invalid OpenAI API key. Please check your key in Settings.');
+        throw new Error(
+          `Invalid ${opts.providerLabel} API key. Please check your key in Settings.`,
+        );
       }
       if (response.status === 429) {
-        throw new Error('OpenAI rate limit or billing quota exceeded.');
+        throw new Error(
+          `${opts.providerLabel} rate limit or quota exceeded. Wait a moment or switch providers in Settings.`,
+        );
       }
-      throw new Error(`OpenAI API error (${response.status}): ${errorBody.slice(0, 200)}`);
+      throw new Error(
+        `${opts.providerLabel} API error (${response.status}): ${errorBody.slice(0, 200)}`,
+      );
     }
 
     const payload = (await response.json()) as {
@@ -607,11 +676,11 @@ async function callOpenAI(
 
     const text = payload.choices?.[0]?.message?.content;
     if (!text) {
-      throw new Error('OpenAI returned an empty response.');
+      throw new Error(`${opts.providerLabel} returned an empty response.`);
     }
     return text;
   } catch (err) {
-    if (externalSignal?.aborted) {
+    if (opts.externalSignal?.aborted) {
       throw new DOMException('Processing was cancelled.', 'AbortError');
     }
     if (isAbortError(err)) {
@@ -623,23 +692,155 @@ async function callOpenAI(
   }
 }
 
-function getActiveCredentials(settings: UserSettings): {
-  provider: UserSettings['provider'];
-  apiKey: string;
-  model: string;
-} {
-  const provider = settings.provider;
-  const apiKey = settings.apiKeys[provider]?.trim() ?? '';
-  const model = settings.models[provider];
+const PROVIDER_DISPLAY_NAMES: Record<Exclude<AIProvider, 'builtin'>, string> = {
+  gemini: 'Google Gemini',
+  openrouter: 'OpenRouter',
+  mistral: 'Mistral AI',
+  openai: 'OpenAI',
+};
+
+async function runStructuredPrompt(opts: {
+  systemPrompt: string;
+  userText: string;
+  images: string[];
+  geminiSchema: unknown;
+  jsonSchema: unknown;
+  schemaName: string;
+  settings: UserSettings;
+  signal?: AbortSignal;
+  customFallbackModels?: string[];
+}): Promise<{ rawResponse: string; modelUsed: string }> {
+  const { settings } = opts;
+  const useBuiltInOnly = settings.provider === 'builtin';
+  const tryBuiltInFirst = useBuiltInOnly || (settings.preferBuiltInAi ?? true);
+
+  let builtInFailureNote: string | null = null;
+
+  if (tryBuiltInFirst) {
+    const cap = await inspectBuiltInAiCapability();
+    if (cap.availability === 'available') {
+      try {
+        const rawResponse = await promptBuiltInAi({
+          systemPrompt: opts.systemPrompt,
+          userText: opts.userText,
+          images: opts.images,
+          schema: opts.jsonSchema,
+          signal: opts.signal,
+        });
+        return { rawResponse, modelUsed: 'built-in (gemini-nano)' };
+      } catch (err) {
+        if (isAbortError(err)) throw err;
+        if (useBuiltInOnly) {
+          throw err;
+        }
+        builtInFailureNote =
+          err instanceof Error ? err.message : 'Built-in AI could not complete request.';
+      }
+    } else if (useBuiltInOnly) {
+      if (cap.availability === 'downloadable' || cap.availability === 'downloading') {
+        throw new BuiltInAiError(
+          'NEEDS_DOWNLOAD',
+          'Built-in Chrome AI needs a one-time download in Settings (or switch to a free Gemini/OpenRouter API key).',
+        );
+      }
+      throw new BuiltInAiError(
+        'UNAVAILABLE',
+        'Built-in Browser AI is unavailable on this browser or hardware. Switch to Gemini, OpenRouter, Mistral, or OpenAI in Settings.',
+      );
+    } else if (
+      cap.availability === 'downloadable' ||
+      cap.availability === 'downloading'
+    ) {
+      builtInFailureNote = 'Built-in Chrome AI model is not downloaded yet.';
+    }
+  }
+
+  const cloudProvider: Exclude<AIProvider, 'builtin'> =
+    settings.provider === 'builtin' ? 'gemini' : settings.provider;
+  const apiKey = settings.apiKeys[cloudProvider]?.trim() ?? '';
+  const model = settings.models[cloudProvider];
+  const providerLabel = PROVIDER_DISPLAY_NAMES[cloudProvider];
 
   if (!apiKey) {
-    const label = provider === 'gemini' ? 'Google Gemini' : 'OpenAI';
+    if (builtInFailureNote) {
+      throw new Error(
+        `${builtInFailureNote} Add a free ${providerLabel} API key in Settings as fallback.`,
+      );
+    }
     throw new Error(
-      `No ${label} API key found. Open Settings to enter your API key.`,
+      `No ${providerLabel} API key found. Open Settings to enter an API key or enable Built-in Browser AI.`,
     );
   }
 
-  return { provider, apiKey, model };
+  if (cloudProvider === 'gemini') {
+    const result = await callGeminiWithFallback(
+      apiKey,
+      model,
+      settings.geminiAutoFallback ?? true,
+      settings.geminiFallbackOnRateLimit ?? true,
+      opts.systemPrompt,
+      opts.userText,
+      opts.images,
+      opts.geminiSchema,
+      opts.signal,
+      opts.customFallbackModels,
+    );
+    return { rawResponse: result.text, modelUsed: result.modelUsed };
+  }
+
+  if (cloudProvider === 'openai') {
+    const rawResponse = await callOpenAICompatible({
+      providerLabel: 'OpenAI',
+      endpoint: 'https://api.openai.com/v1/chat/completions',
+      apiKey,
+      model,
+      systemPrompt: opts.systemPrompt,
+      userText: opts.userText,
+      images: opts.images,
+      schemaName: opts.schemaName,
+      schema: opts.jsonSchema,
+      strictSchema: true,
+      externalSignal: opts.signal,
+    });
+    return { rawResponse, modelUsed: model };
+  }
+
+  if (cloudProvider === 'openrouter') {
+    const rawResponse = await callOpenAICompatible({
+      providerLabel: 'OpenRouter',
+      endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+      apiKey,
+      model,
+      systemPrompt: opts.systemPrompt,
+      userText: opts.userText,
+      images: opts.images,
+      schemaName: opts.schemaName,
+      schema: opts.jsonSchema,
+      strictSchema: false,
+      extraHeaders: {
+        'HTTP-Referer': 'https://github.com/iyaadc/assignable',
+        'X-Title': 'Assignable',
+      },
+      externalSignal: opts.signal,
+    });
+    return { rawResponse, modelUsed: model };
+  }
+
+  // Mistral AI
+  const rawResponse = await callOpenAICompatible({
+    providerLabel: 'Mistral AI',
+    endpoint: 'https://api.mistral.ai/v1/chat/completions',
+    apiKey,
+    model,
+    systemPrompt: opts.systemPrompt,
+    userText: opts.userText,
+    images: opts.images,
+    schemaName: opts.schemaName,
+    schema: opts.jsonSchema,
+    strictSchema: false,
+    externalSignal: opts.signal,
+  });
+  return { rawResponse, modelUsed: model };
 }
 
 export async function analyzeAssignmentWithAI(
@@ -650,12 +851,12 @@ export async function analyzeAssignmentWithAI(
   if (signal?.aborted) {
     throw new DOMException('Processing was cancelled.', 'AbortError');
   }
-  const { provider, apiKey, model } = getActiveCredentials(settings);
+
   const images = input.images ?? [];
   const textSnippet = input.text?.trim() ?? '';
 
   if (!textSnippet && images.length === 0) {
-    throw new Error('Nothing to analyze — capture a screenshot or upload a PDF first.');
+    throw new Error('Nothing to analyze — capture a screenshot or upload a document first.');
   }
 
   const systemPrompt = buildBreakdownSystemPrompt();
@@ -672,35 +873,17 @@ export async function analyzeAssignmentWithAI(
   }
   const userText = userSections.join('\n\n');
 
-  let rawResponse: string;
-  let modelUsed = model;
-
-  if (provider === 'gemini') {
-    const result = await callGeminiWithFallback(
-      apiKey,
-      model,
-      settings.geminiAutoFallback ?? true,
-      systemPrompt,
-      userText,
-      images,
-      GEMINI_ASSIGNMENT_SCHEMA,
-      signal,
-      input.geminiFallbackModels,
-    );
-    rawResponse = result.text;
-    modelUsed = result.modelUsed;
-  } else {
-    rawResponse = await callOpenAI(
-      apiKey,
-      model,
-      systemPrompt,
-      userText,
-      images,
-      'assignment_breakdown',
-      ASSIGNMENT_JSON_SCHEMA,
-      signal,
-    );
-  }
+  const { rawResponse, modelUsed } = await runStructuredPrompt({
+    systemPrompt,
+    userText,
+    images,
+    geminiSchema: GEMINI_ASSIGNMENT_SCHEMA,
+    jsonSchema: ASSIGNMENT_JSON_SCHEMA,
+    schemaName: 'assignment_breakdown',
+    settings,
+    signal,
+    customFallbackModels: input.geminiFallbackModels,
+  });
 
   let parsed: unknown;
   try {
@@ -764,8 +947,6 @@ async function requestSplitItems(
   subtask: Subtask,
   settings: UserSettings,
 ): Promise<Array<Record<string, unknown>>> {
-  const { provider, apiKey, model } = getActiveCredentials(settings);
-
   const userText = [
     `Assignment: ${assignmentTitle}`,
     `Summary: ${assignmentSummary}`,
@@ -775,28 +956,15 @@ async function requestSplitItems(
     .filter(Boolean)
     .join('\n');
 
-  const rawResponse =
-    provider === 'gemini'
-      ? (
-          await callGeminiWithFallback(
-            apiKey,
-            model,
-            settings.geminiAutoFallback ?? true,
-            systemPrompt,
-            userText,
-            [],
-            SUBTASK_SPLIT_GEMINI_SCHEMA,
-          )
-        ).text
-      : await callOpenAI(
-          apiKey,
-          model,
-          systemPrompt,
-          userText,
-          [],
-          'subtask_split',
-          SUBTASK_SPLIT_OPENAI_SCHEMA,
-        );
+  const { rawResponse } = await runStructuredPrompt({
+    systemPrompt,
+    userText,
+    images: [],
+    geminiSchema: SUBTASK_SPLIT_GEMINI_SCHEMA,
+    jsonSchema: SUBTASK_SPLIT_OPENAI_SCHEMA,
+    schemaName: 'subtask_split',
+    settings,
+  });
 
   let parsed: { subtasks?: Array<Record<string, unknown>> };
   try {

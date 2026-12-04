@@ -222,7 +222,8 @@ describe('aiClient normalization & buffer', () => {
         { text: 'Write a 2-page paper' },
         {
           ...DEFAULT_SETTINGS,
-          apiKeys: { gemini: 'test-key', openai: '' },
+          preferBuiltInAi: false,
+          apiKeys: { ...DEFAULT_SETTINGS.apiKeys, gemini: 'test-key' },
         },
         controller.signal,
       );
@@ -430,8 +431,9 @@ describe('Gemini fallback chain', () => {
       {
         ...DEFAULT_SETTINGS,
         provider: 'gemini',
+        preferBuiltInAi: false,
         geminiAutoFallback: true,
-        apiKeys: { gemini: 'test-gemini-key', openai: '' },
+        apiKeys: { ...DEFAULT_SETTINGS.apiKeys, gemini: 'test-gemini-key' },
       },
     );
 
@@ -457,8 +459,9 @@ describe('Gemini fallback chain', () => {
       {
         ...DEFAULT_SETTINGS,
         provider: 'gemini',
+        preferBuiltInAi: false,
         geminiAutoFallback: true,
-        apiKeys: { gemini: 'test-gemini-key', openai: '' },
+        apiKeys: { ...DEFAULT_SETTINGS.apiKeys, gemini: 'test-gemini-key' },
       },
     );
 
@@ -467,7 +470,7 @@ describe('Gemini fallback chain', () => {
     expect(result.modelUsed).toBe('gemini-3.8-flash');
   });
 
-  it('does NOT retry fallback models on 401 or 429 errors', async () => {
+  it('does NOT retry fallback models on 401 or 429 errors when rate-limit fallback is off', async () => {
     const fetch401 = vi
       .fn()
       .mockResolvedValueOnce(new Response('Unauthorized', { status: 401 }));
@@ -479,8 +482,10 @@ describe('Gemini fallback chain', () => {
         {
           ...DEFAULT_SETTINGS,
           provider: 'gemini',
+          preferBuiltInAi: false,
           geminiAutoFallback: true,
-          apiKeys: { gemini: 'bad-key', openai: '' },
+          geminiFallbackOnRateLimit: false,
+          apiKeys: { ...DEFAULT_SETTINGS.apiKeys, gemini: 'bad-key' },
         },
       ),
     ).rejects.toThrow(/Unauthorized Gemini API key/i);
@@ -497,12 +502,188 @@ describe('Gemini fallback chain', () => {
         {
           ...DEFAULT_SETTINGS,
           provider: 'gemini',
+          preferBuiltInAi: false,
           geminiAutoFallback: true,
-          apiKeys: { gemini: 'rate-limited-key', openai: '' },
+          geminiFallbackOnRateLimit: false,
+          apiKeys: { ...DEFAULT_SETTINGS.apiKeys, gemini: 'rate-limited-key' },
         },
       ),
     ).rejects.toThrow(/rate limit or quota exceeded/i);
     expect(fetch429).toHaveBeenCalledTimes(1);
+  });
+
+  it('rotates Gemini fallback models on HTTP 429 when geminiFallbackOnRateLimit is enabled', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('Quota exhausted', { status: 429 }))
+      .mockResolvedValueOnce(validGeminiResponse('Recovered on 3.5 after 429'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await analyzeAssignmentWithAI(
+      { text: 'Problem Set 4' },
+      {
+        ...DEFAULT_SETTINGS,
+        provider: 'gemini',
+        preferBuiltInAi: false,
+        geminiAutoFallback: true,
+        geminiFallbackOnRateLimit: true,
+        apiKeys: { ...DEFAULT_SETTINGS.apiKeys, gemini: 'test-gemini-key' },
+      },
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/models/gemini-2.5-flash:');
+    expect(String(fetchMock.mock.calls[1][0])).toContain('/models/gemini-3.5-flash-lite:');
+    expect(result.modelUsed).toBe('gemini-3.5-flash-lite');
+    expect(result.assignmentTitle).toBe('Recovered on 3.5 after 429');
+  });
+
+  it('uses Chrome Built-in AI automatically when available without needing a cloud API key', async () => {
+    const destroyMock = vi.fn();
+    const promptMock = vi.fn().mockResolvedValue(
+      JSON.stringify({
+        assignmentTitle: 'Local Nano Plan',
+        courseName: 'CS101',
+        dueDate: null,
+        summary: 'Generated fully on-device.',
+        subtasks: [
+          {
+            title: 'Read prompt',
+            description: 'Review requirements',
+            estimatedMinutes: 15,
+            priority: 'high',
+          },
+        ],
+      }),
+    );
+    vi.stubGlobal('LanguageModel', {
+      availability: vi.fn().mockResolvedValue('available'),
+      create: vi.fn().mockResolvedValue({
+        prompt: promptMock,
+        destroy: destroyMock,
+      }),
+    });
+
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await analyzeAssignmentWithAI(
+      { text: 'CS101 Homework 1' },
+      {
+        ...DEFAULT_SETTINGS,
+        provider: 'gemini',
+        preferBuiltInAi: true,
+        apiKeys: { ...DEFAULT_SETTINGS.apiKeys, gemini: '' },
+      },
+    );
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(promptMock).toHaveBeenCalledTimes(1);
+    expect(destroyMock).toHaveBeenCalledTimes(1);
+    expect(result.modelUsed).toBe('built-in (gemini-nano)');
+    expect(result.assignmentTitle).toBe('Local Nano Plan');
+  });
+
+  it('falls back to cloud Gemini if Built-in AI throws QuotaExceededError', async () => {
+    const quotaError = Object.assign(new Error('Prompt too large'), {
+      name: 'QuotaExceededError',
+    });
+    vi.stubGlobal('LanguageModel', {
+      availability: vi.fn().mockResolvedValue('available'),
+      create: vi.fn().mockResolvedValue({
+        prompt: vi.fn().mockRejectedValue(quotaError),
+        destroy: vi.fn(),
+      }),
+    });
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(validGeminiResponse('Cloud Fallback Success'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await analyzeAssignmentWithAI(
+      { text: 'Very long thesis instructions' },
+      {
+        ...DEFAULT_SETTINGS,
+        provider: 'gemini',
+        preferBuiltInAi: true,
+        apiKeys: { ...DEFAULT_SETTINGS.apiKeys, gemini: 'cloud-key' },
+      },
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result.modelUsed).toBe('gemini-2.5-flash');
+    expect(result.assignmentTitle).toBe('Cloud Fallback Success');
+  });
+
+  it('calls OpenRouter and Mistral endpoints cleanly with configured keys', async () => {
+    const openAiPayload = (title: string, model: string) =>
+      new Response(
+        JSON.stringify({
+          model,
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  assignmentTitle: title,
+                  courseName: 'BIO201',
+                  dueDate: null,
+                  summary: 'Provider test',
+                  subtasks: [
+                    {
+                      title: 'Step 1',
+                      description: 'Do task',
+                      estimatedMinutes: 20,
+                      priority: 'medium',
+                    },
+                  ],
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+
+    const openRouterFetch = vi
+      .fn()
+      .mockResolvedValueOnce(openAiPayload('OpenRouter Plan', 'openrouter/free'));
+    vi.stubGlobal('fetch', openRouterFetch);
+
+    const orResult = await analyzeAssignmentWithAI(
+      { text: 'BIO201 Lab' },
+      {
+        ...DEFAULT_SETTINGS,
+        provider: 'openrouter',
+        preferBuiltInAi: false,
+        apiKeys: { ...DEFAULT_SETTINGS.apiKeys, openrouter: 'sk-or-test' },
+      },
+    );
+    expect(String(openRouterFetch.mock.calls[0][0])).toBe(
+      'https://openrouter.ai/api/v1/chat/completions',
+    );
+    expect(orResult.modelUsed).toBe('openrouter/free');
+    expect(orResult.assignmentTitle).toBe('OpenRouter Plan');
+
+    const mistralFetch = vi
+      .fn()
+      .mockResolvedValueOnce(openAiPayload('Mistral Plan', 'mistral-small-latest'));
+    vi.stubGlobal('fetch', mistralFetch);
+
+    const mistralResult = await analyzeAssignmentWithAI(
+      { text: 'History Reading' },
+      {
+        ...DEFAULT_SETTINGS,
+        provider: 'mistral',
+        preferBuiltInAi: false,
+        apiKeys: { ...DEFAULT_SETTINGS.apiKeys, mistral: 'mistral-test-key' },
+      },
+    );
+    expect(String(mistralFetch.mock.calls[0][0])).toBe(
+      'https://api.mistral.ai/v1/chat/completions',
+    );
+    expect(mistralResult.modelUsed).toBe('mistral-small-latest');
+    expect(mistralResult.assignmentTitle).toBe('Mistral Plan');
   });
 });
 
@@ -673,7 +854,8 @@ describe('microSteps (AI & Fallback)', () => {
       {
         ...DEFAULT_SETTINGS,
         provider: 'gemini',
-        apiKeys: { gemini: 'test-key', openai: '' },
+        preferBuiltInAi: false,
+        apiKeys: { ...DEFAULT_SETTINGS.apiKeys, gemini: 'test-key' },
       },
     );
 
@@ -736,5 +918,7 @@ describe('timerUtils & timer storage persistence', () => {
     const s = await getSettings();
     expect(s.defaultFocusMode).toBe(false);
     expect(s.timerSoundEnabled).toBe(true);
+    expect(s.preferBuiltInAi).toBe(true);
+    expect(s.geminiFallbackOnRateLimit).toBe(true);
   });
 });

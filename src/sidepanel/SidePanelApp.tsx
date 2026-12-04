@@ -47,6 +47,10 @@ import {
   isAbortError,
 } from '../utils/aiClient';
 import { getBrowser } from '../utils/browserApi';
+import {
+  inspectBuiltInAiCapability,
+  type BuiltInAiCapability,
+} from '../utils/builtInAi';
 import { sortAssignmentsByDeadline } from '../utils/dateUtils';
 import {
   extractDocxSelectedSections,
@@ -131,6 +135,7 @@ export const SidePanelApp: React.FC = () => {
   >({});
   const [activeTimer, setActiveTimer] = useState<ActiveTimerState | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [builtInCap, setBuiltInCap] = useState<BuiltInAiCapability | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const processedIdsRef = useRef<Set<string>>(new Set());
@@ -173,7 +178,12 @@ export const SidePanelApp: React.FC = () => {
     [assignments, selectedId],
   );
 
-  const hasActiveApiKey = Boolean(settings.apiKeys[settings.provider]?.trim());
+  const cloudProvider = settings.provider === 'builtin' ? 'gemini' : settings.provider;
+  const hasCloudApiKey = Boolean(settings.apiKeys[cloudProvider]?.trim());
+  const isBuiltInReady =
+    builtInCap?.availability === 'available' &&
+    (settings.preferBuiltInAi || settings.provider === 'builtin');
+  const hasReadyAi = isBuiltInReady || (settings.provider !== 'builtin' && hasCloudApiKey);
 
   const refreshActiveTabInfo = useCallback(async () => {
     try {
@@ -501,6 +511,7 @@ export const SidePanelApp: React.FC = () => {
         multiMode,
         shots,
         loadedTimer,
+        cap,
         b,
       ] = await Promise.all([
         getAssignments(),
@@ -508,6 +519,7 @@ export const SidePanelApp: React.FC = () => {
         getMultiCaptureMode(),
         getQueuedShots(),
         getActiveTimer(),
+        inspectBuiltInAiCapability(),
         getBrowser(),
       ]);
       if (!mounted) return;
@@ -517,6 +529,7 @@ export const SidePanelApp: React.FC = () => {
       setMultiCaptureModeState(multiMode);
       setQueuedShots(shots);
       setActiveTimer(loadedTimer);
+      setBuiltInCap(cap);
       setNowMs(Date.now());
 
       if (b) {
@@ -1106,7 +1119,7 @@ export const SidePanelApp: React.FC = () => {
               title="Settings"
             >
               <SettingsIcon className="w-4 h-4" />
-              {!hasActiveApiKey && (
+              {!hasReadyAi && (
                 <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-900" />
               )}
             </button>
@@ -1195,13 +1208,21 @@ export const SidePanelApp: React.FC = () => {
 
       {/* Main Content */}
       <main className="flex-1 p-4 space-y-4 overflow-y-auto">
-        {/* Missing API Key Banner */}
-        {!hasActiveApiKey && (
+        {/* AI Setup / Built-in AI Readiness Banner */}
+        {!hasReadyAi && (
           <div className="rounded-xl border border-amber-200 dark:border-amber-800/60 bg-amber-50/90 dark:bg-amber-950/40 p-3 flex items-start justify-between gap-3">
             <div className="text-xs text-amber-900 dark:text-amber-200 space-y-0.5">
-              <p className="font-semibold">API key required</p>
+              <p className="font-semibold">
+                {builtInCap?.availability === 'downloadable' ||
+                builtInCap?.availability === 'downloading'
+                  ? 'Enable Built-in AI or add an API key'
+                  : 'Free API key required'}
+              </p>
               <p className="text-[11px] opacity-85">
-                Add your Gemini or OpenAI API key to start breaking down assignments.
+                {builtInCap?.availability === 'downloadable' ||
+                builtInCap?.availability === 'downloading'
+                  ? 'Download Chrome’s free on-device model in Settings (no API key needed) or paste a free Gemini / OpenRouter key.'
+                  : 'Add a free Google Gemini, OpenRouter, or Mistral API key in Settings to start breaking down assignments.'}
               </p>
             </div>
             <button
@@ -1209,7 +1230,7 @@ export const SidePanelApp: React.FC = () => {
               onClick={() => setSettingsOpen(true)}
               className="shrink-0 px-2.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold transition-colors"
             >
-              Add Key
+              {builtInCap?.availability === 'downloadable' ? 'Setup AI' : 'Add Key'}
             </button>
           </div>
         )}
@@ -1488,6 +1509,7 @@ export const SidePanelApp: React.FC = () => {
         settings={settings}
         onSave={handleSaveSettings}
         onClose={() => setSettingsOpen(false)}
+        onBuiltInStatusChange={setBuiltInCap}
       />
     </div>
   );

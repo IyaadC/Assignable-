@@ -1,7 +1,29 @@
 import React, { useEffect, useState } from 'react';
-import { Eye, EyeOff, KeyRound, Moon, Monitor, Sun, X, Check } from 'lucide-react';
+import {
+  Check,
+  Cpu,
+  Download,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Monitor,
+  Moon,
+  Sun,
+  X,
+} from 'lucide-react';
 import type { AIProvider, BufferMultiplier, ThemeMode, UserSettings } from '../types';
-import { GEMINI_AVAILABLE_MODELS } from '../utils/aiClient';
+import {
+  BUILTIN_AVAILABLE_MODELS,
+  GEMINI_AVAILABLE_MODELS,
+  MISTRAL_AVAILABLE_MODELS,
+  OPENAI_AVAILABLE_MODELS,
+  OPENROUTER_AVAILABLE_MODELS,
+} from '../utils/aiClient';
+import {
+  downloadBuiltInAiModel,
+  inspectBuiltInAiCapability,
+  type BuiltInAiCapability,
+} from '../utils/builtInAi';
 import {
   MAX_BUFFER_MULTIPLIER,
   MIN_BUFFER_MULTIPLIER,
@@ -13,15 +35,66 @@ interface SettingsModalProps {
   settings: UserSettings;
   onSave: (next: UserSettings) => Promise<void>;
   onClose: () => void;
+  onBuiltInStatusChange?: (cap: BuiltInAiCapability) => void;
 }
 
 const PROVIDER_MODELS: Record<AIProvider, Array<{ value: string; label: string }>> = {
   gemini: GEMINI_AVAILABLE_MODELS,
-  openai: [
-    { value: 'gpt-4o-mini', label: 'GPT-4o Mini (Fast & Cost-Effective)' },
-    { value: 'gpt-4o', label: 'GPT-4o (High Accuracy)' },
-  ],
+  openrouter: OPENROUTER_AVAILABLE_MODELS,
+  mistral: MISTRAL_AVAILABLE_MODELS,
+  openai: OPENAI_AVAILABLE_MODELS,
+  builtin: BUILTIN_AVAILABLE_MODELS,
 };
+
+const PROVIDER_META: Array<{
+  id: AIProvider;
+  title: string;
+  subtitle: string;
+  keyLabel: string;
+  keyPlaceholder: string;
+  keyHelp: string;
+}> = [
+  {
+    id: 'gemini',
+    title: 'Google Gemini',
+    subtitle: 'Free tier · Google acct',
+    keyLabel: 'Gemini API Key',
+    keyPlaceholder: 'AIzaSy...',
+    keyHelp: 'Get a free key at aistudio.google.com/apikey (no card required).',
+  },
+  {
+    id: 'openrouter',
+    title: 'OpenRouter',
+    subtitle: 'Free vision · No SMS',
+    keyLabel: 'OpenRouter API Key',
+    keyPlaceholder: 'sk-or-v1-...',
+    keyHelp: 'Get a free key at openrouter.ai/keys (50 free req/day; 1,000/day with $10 credits).',
+  },
+  {
+    id: 'mistral',
+    title: 'Mistral AI',
+    subtitle: 'Free mode · SMS verify',
+    keyLabel: 'Mistral API Key',
+    keyPlaceholder: '...',
+    keyHelp: 'Free mode at console.mistral.ai (requires mobile SMS verification).',
+  },
+  {
+    id: 'openai',
+    title: 'OpenAI',
+    subtitle: 'Paid billing',
+    keyLabel: 'OpenAI API Key',
+    keyPlaceholder: 'sk-proj-...',
+    keyHelp: 'Paid pay-as-you-go key from platform.openai.com/api-keys.',
+  },
+  {
+    id: 'builtin',
+    title: 'Built-in AI Only',
+    subtitle: 'On-device · No key',
+    keyLabel: '',
+    keyPlaceholder: '',
+    keyHelp: '',
+  },
+];
 
 const BUFFER_OPTIONS: Array<{ value: BufferMultiplier; label: string; hint: string }> = [
   { value: 1.0, label: '1.0x', hint: 'Exact pace' },
@@ -43,6 +116,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   settings,
   onSave,
   onClose,
+  onBuiltInStatusChange,
 }) => {
   const [draft, setDraft] = useState<UserSettings>(settings);
   const [customBufferOpen, setCustomBufferOpen] = useState(
@@ -51,21 +125,48 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [customBufferInput, setCustomBufferInput] = useState(
     () => String(settings.bufferMultiplier),
   );
+  const [builtInCap, setBuiltInCap] = useState<BuiltInAiCapability | null>(null);
+  const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const [showKey, setShowKey] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (isOpen) {
-      setDraft(settings);
-      setCustomBufferOpen(!PRESET_BUFFER_VALUES.has(settings.bufferMultiplier));
-      setCustomBufferInput(String(settings.bufferMultiplier));
-    }
-  }, [isOpen, settings]);
+    if (!isOpen) return;
+    setDraft(settings);
+    setCustomBufferOpen(!PRESET_BUFFER_VALUES.has(settings.bufferMultiplier));
+    setCustomBufferInput(String(settings.bufferMultiplier));
+    setDownloadError(null);
+    void inspectBuiltInAiCapability().then((cap) => {
+      setBuiltInCap(cap);
+      onBuiltInStatusChange?.(cap);
+    });
+  }, [isOpen, onBuiltInStatusChange, settings]);
 
   if (!isOpen) return null;
 
-  const activeKey = draft.apiKeys[draft.provider];
-  const activeModel = draft.models[draft.provider];
+  const activeProviderMeta =
+    PROVIDER_META.find((p) => p.id === draft.provider) ?? PROVIDER_META[0];
+  const activeKey = draft.apiKeys[draft.provider] ?? '';
+  const activeModel = draft.models[draft.provider] ?? '';
+
+  const handleDownloadBuiltIn = async () => {
+    setDownloadError(null);
+    setDownloadProgress(0);
+    try {
+      const nextCap = await downloadBuiltInAiModel((pct) =>
+        setDownloadProgress(pct),
+      );
+      setBuiltInCap(nextCap);
+      onBuiltInStatusChange?.(nextCap);
+    } catch (err) {
+      setDownloadError(
+        err instanceof Error ? err.message : 'Could not download Built-in AI model.',
+      );
+    } finally {
+      setDownloadProgress(null);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -116,31 +217,93 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-5 max-h-[80vh] overflow-y-auto">
+          {/* Built-in On-Device AI (Zero API Key) */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Cpu className="w-4 h-4 text-brand-700 dark:text-brand-400 shrink-0" />
+                <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                  Built-In Browser AI (No API Key)
+                </span>
+              </div>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                  builtInCap?.availability === 'available'
+                    ? 'bg-brand-400 text-slate-950'
+                    : builtInCap?.availability === 'downloadable' ||
+                        builtInCap?.availability === 'downloading'
+                      ? 'bg-amber-200 text-amber-900 dark:bg-amber-900/50 dark:text-amber-200'
+                      : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                }`}
+              >
+                {builtInCap?.availability ?? 'checking'}
+              </span>
+            </div>
+
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={draft.preferBuiltInAi}
+                onChange={(e) =>
+                  setDraft({ ...draft, preferBuiltInAi: e.target.checked })
+                }
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-700 accent-brand-500"
+              />
+              <span className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                Automatically use on-device AI first when available, and fall back to your cloud key if unsupported or prompt exceeds local limits.
+              </span>
+            </label>
+
+            {builtInCap?.availability === 'downloadable' && (
+              <button
+                type="button"
+                disabled={downloadProgress !== null}
+                onClick={() => void handleDownloadBuiltIn()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-400 hover:bg-brand-500 disabled:opacity-60 text-slate-950 text-[11px] font-bold transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                {downloadProgress !== null
+                  ? `Downloading (${downloadProgress}%)...`
+                  : 'Download On-Device Model'}
+              </button>
+            )}
+
+            {builtInCap?.availability === 'unavailable' && (
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">
+                Requires Chrome 138+ desktop with ≥ 22 GB free disk and 16+ GB RAM (or &gt;4 GB VRAM). Unsupported on Firefox &amp; 8 GB laptops — use a free Gemini or OpenRouter key below.
+              </p>
+            )}
+
+            {downloadError && (
+              <p className="text-[11px] text-rose-600 dark:text-rose-400 font-medium">
+                {downloadError}
+              </p>
+            )}
+          </div>
+
           {/* AI Provider */}
           <div className="space-y-2">
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              AI Provider
+              {draft.provider === 'builtin'
+                ? 'AI Provider'
+                : 'Cloud / Fallback AI Provider'}
             </label>
             <div className="grid grid-cols-2 gap-2">
-              {(['gemini', 'openai'] as AIProvider[]).map((provider) => {
-                const selected = draft.provider === provider;
+              {PROVIDER_META.map((meta) => {
+                const selected = draft.provider === meta.id;
                 return (
                   <button
-                    key={provider}
+                    key={meta.id}
                     type="button"
-                    onClick={() => setDraft({ ...draft, provider })}
-                    className={`px-3 py-2.5 rounded-xl border text-left transition-all ${
+                    onClick={() => setDraft({ ...draft, provider: meta.id })}
+                    className={`px-3 py-2 rounded-xl border text-left transition-all ${
                       selected
                         ? 'border-brand-600 dark:border-brand-400 bg-brand-50 dark:bg-brand-900/35 text-brand-800 dark:text-brand-300 ring-1 ring-brand-500/35'
                         : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-300'
                     }`}
                   >
-                    <div className="text-sm font-semibold">
-                      {provider === 'gemini' ? 'Google Gemini' : 'OpenAI'}
-                    </div>
-                    <div className="text-[11px] opacity-75">
-                      {provider === 'gemini' ? 'gemini-2.5-flash' : 'gpt-4o / 4o-mini'}
-                    </div>
+                    <div className="text-xs font-semibold">{meta.title}</div>
+                    <div className="text-[10px] opacity-75">{meta.subtitle}</div>
                   </button>
                 );
               })}
@@ -174,68 +337,97 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </select>
 
             {draft.provider === 'gemini' && (
-              <label className="mt-2 flex items-start gap-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={draft.geminiAutoFallback}
-                  onChange={(e) =>
-                    setDraft({ ...draft, geminiAutoFallback: e.target.checked })
-                  }
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-700 accent-brand-500"
-                />
-                <div className="space-y-0.5">
-                  <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                    Auto-fallback to newer models if unavailable (404/503)
+              <div className="mt-2 space-y-2">
+                <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={draft.geminiAutoFallback}
+                    onChange={(e) =>
+                      setDraft({ ...draft, geminiAutoFallback: e.target.checked })
+                    }
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-700 accent-brand-500"
+                  />
+                  <div className="space-y-0.5">
+                    <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      Auto-fallback to newer models if unavailable (404/503)
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                      Tries <code className="font-mono">gemini-2.5-flash</code> first, then steps up to{' '}
+                      <code className="font-mono">gemini-3.5-flash-lite</code> and{' '}
+                      <code className="font-mono">gemini-3.8-flash</code>.
+                    </p>
                   </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                    Tries <code className="font-mono">gemini-2.5-flash</code> first, then steps up to{' '}
-                    <code className="font-mono">gemini-3.5-flash-lite</code> and{' '}
-                    <code className="font-mono">gemini-3.8-flash</code> if unavailable or overloaded.
-                  </p>
-                </div>
-              </label>
+                </label>
+
+                {draft.geminiAutoFallback && (
+                  <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={draft.geminiFallbackOnRateLimit}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          geminiFallbackOnRateLimit: e.target.checked,
+                        })
+                      }
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-700 accent-brand-500"
+                    />
+                    <div className="space-y-0.5">
+                      <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                        Also fall back across models on rate limit (429)
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                        Stretches free-tier daily/minute limits by rotating to the next Gemini model bucket on HTTP 429.
+                      </p>
+                    </div>
+                  </label>
+                )}
+              </div>
             )}
           </div>
 
-          {/* API Key */}
-          <div className="space-y-1.5">
-            <label
-              htmlFor="api-key-input"
-              className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400"
-            >
-              <KeyRound className="w-3.5 h-3.5" />
-              {draft.provider === 'gemini' ? 'Gemini API Key' : 'OpenAI API Key'}
-            </label>
-            <div className="relative">
-              <input
-                id="api-key-input"
-                type={showKey ? 'text' : 'password'}
-                value={activeKey}
-                onChange={(e) =>
-                  setDraft({
-                    ...draft,
-                    apiKeys: { ...draft.apiKeys, [draft.provider]: e.target.value },
-                  })
-                }
-                placeholder={
-                  draft.provider === 'gemini' ? 'AIzaSy...' : 'sk-proj-...'
-                }
-                autoComplete="off"
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-3 pr-10 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
-              />
-              <button
-                type="button"
-                onClick={() => setShowKey((prev) => !prev)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                aria-label={showKey ? 'Hide API key' : 'Show API key'}
+          {/* API Key (only for cloud providers) */}
+          {draft.provider !== 'builtin' && (
+            <div className="space-y-1.5">
+              <label
+                htmlFor="api-key-input"
+                className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400"
               >
-                {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
+                <KeyRound className="w-3.5 h-3.5" />
+                {activeProviderMeta.keyLabel}
+              </label>
+              <div className="relative">
+                <input
+                  id="api-key-input"
+                  type={showKey ? 'text' : 'password'}
+                  value={activeKey}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      apiKeys: {
+                        ...draft.apiKeys,
+                        [draft.provider]: e.target.value,
+                      },
+                    })
+                  }
+                  placeholder={activeProviderMeta.keyPlaceholder}
+                  autoComplete="off"
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-3 pr-10 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowKey((prev) => !prev)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                  aria-label={showKey ? 'Hide API key' : 'Show API key'}
+                >
+                  {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                {activeProviderMeta.keyHelp} Stored locally on your device.
+              </p>
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Stored locally on your device via extension local storage.
-            </p>
-          </div>
+          )}
 
           {/* Study Buffer Multiplier */}
           <div className="space-y-2">

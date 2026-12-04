@@ -23,12 +23,20 @@ export const DEFAULT_SETTINGS: UserSettings = {
   apiKeys: {
     gemini: '',
     openai: '',
+    openrouter: '',
+    mistral: '',
+    builtin: '',
   },
   models: {
     gemini: 'gemini-2.5-flash',
     openai: 'gpt-4o-mini',
+    openrouter: 'openrouter/free',
+    mistral: 'mistral-small-latest',
+    builtin: 'gemini-nano',
   },
+  preferBuiltInAi: true,
   geminiAutoFallback: true,
+  geminiFallbackOnRateLimit: true,
   bufferMultiplier: 1.0,
   theme: 'system',
   defaultFocusMode: false,
@@ -120,13 +128,24 @@ export async function getSettings(): Promise<UserSettings> {
     apiKeys: {
       gemini: stored.apiKeys?.gemini ?? '',
       openai: stored.apiKeys?.openai ?? '',
+      openrouter: stored.apiKeys?.openrouter ?? '',
+      mistral: stored.apiKeys?.mistral ?? '',
+      builtin: '',
     },
     models: {
       gemini: stored.models?.gemini ?? DEFAULT_SETTINGS.models.gemini,
       openai: stored.models?.openai ?? DEFAULT_SETTINGS.models.openai,
+      openrouter: stored.models?.openrouter ?? DEFAULT_SETTINGS.models.openrouter,
+      mistral: stored.models?.mistral ?? DEFAULT_SETTINGS.models.mistral,
+      builtin: 'gemini-nano',
     },
+    preferBuiltInAi:
+      stored.preferBuiltInAi ?? DEFAULT_SETTINGS.preferBuiltInAi,
     geminiAutoFallback:
       stored.geminiAutoFallback ?? DEFAULT_SETTINGS.geminiAutoFallback,
+    geminiFallbackOnRateLimit:
+      stored.geminiFallbackOnRateLimit ??
+      DEFAULT_SETTINGS.geminiFallbackOnRateLimit,
     bufferMultiplier: normalizeBufferMultiplier(
       stored.bufferMultiplier,
       DEFAULT_SETTINGS.bufferMultiplier,

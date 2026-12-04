@@ -1,6 +1,6 @@
 export type Priority = 'high' | 'medium' | 'low';
 export type Confidence = 'high' | 'medium' | 'low';
-export type AIProvider = 'gemini' | 'openai';
+export type AIProvider = 'gemini' | 'openai' | 'openrouter' | 'mistral' | 'builtin';
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type BufferMultiplier = number;
 export type SourceType = 'screenshot' | 'snip' | 'pdf' | 'docx' | 'multi-capture';
@@ -55,12 +55,20 @@ export interface UserSettings {
   apiKeys: {
     gemini: string;
     openai: string;
+    openrouter: string;
+    mistral: string;
+    builtin?: string;
   };
   models: {
     gemini: string;
     openai: string;
+    openrouter: string;
+    mistral: string;
+    builtin?: string;
   };
+  preferBuiltInAi: boolean;
   geminiAutoFallback: boolean;
+  geminiFallbackOnRateLimit: boolean;
   bufferMultiplier: BufferMultiplier;
   theme: ThemeMode;
   defaultFocusMode: boolean;
