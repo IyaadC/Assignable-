@@ -103,3 +103,33 @@ export function skipCurrentFocusSubtask(
 
   return resolveFocusSubtask(subtasks, null, nextSkipped);
 }
+
+/**
+ * Steps backward to the previous incomplete subtask (wrapping cleanly around)
+ * and un-skips it if it was previously skipped so navigation works both ways.
+ */
+export function previousFocusSubtask(
+  subtasks: Subtask[],
+  currentId: string,
+  skippedIds: string[],
+): FocusSelectionResult {
+  const incomplete = subtasks.filter((s) => !s.completed);
+  if (incomplete.length === 0) {
+    return { activeSubtask: null, skippedIds: [], remainingCount: 0 };
+  }
+  if (incomplete.length === 1) {
+    return {
+      activeSubtask: incomplete[0],
+      skippedIds: [],
+      remainingCount: 1,
+    };
+  }
+
+  const currentIdx = incomplete.findIndex((s) => s.id === currentId);
+  const prevIdx =
+    currentIdx > 0 ? currentIdx - 1 : incomplete.length - 1;
+  const prevTask = incomplete[prevIdx];
+  const nextSkipped = skippedIds.filter((id) => id !== prevTask.id);
+
+  return resolveFocusSubtask(subtasks, prevTask.id, nextSkipped);
+}

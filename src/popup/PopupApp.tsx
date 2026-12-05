@@ -157,14 +157,16 @@ export const PopupApp: React.FC = () => {
   const nextDue = sortAssignmentsByDeadline(assignments)[0] ?? null;
 
   return (
-    <div className="w-[340px] bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 p-4 space-y-3.5">
+    <div className="w-[340px] bg-[var(--bg-page)] text-[var(--text-primary)] p-4 space-y-3">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <BrandMark className="w-7 h-7" />
+          <BrandMark className="w-7 h-7 shrink-0" />
           <div>
-            <h1 className="text-sm font-bold leading-none">Assignable</h1>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            <h1 className="text-sm font-semibold leading-none text-[var(--text-primary)]">
+              Assignable
+            </h1>
+            <p className="text-xs tabular text-[var(--text-muted)] mt-1">
               {assignments.length} active{' '}
               {assignments.length === 1 ? 'assignment' : 'assignments'}
             </p>
@@ -174,9 +176,9 @@ export const PopupApp: React.FC = () => {
         <button
           type="button"
           onClick={handleOpenSidePanel}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-brand-500 dark:hover:border-brand-400 text-xs font-medium transition-colors"
+          className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-raised)] hover:border-[var(--border-strong)] text-xs font-medium text-[var(--text-primary)] active:scale-[0.98] transition-colors duration-150 ease-craft"
         >
-          <PanelRightOpen className="w-3.5 h-3.5 text-brand-700 dark:text-brand-400" />
+          <PanelRightOpen className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.5} />
           Side Panel
         </button>
       </div>
@@ -186,37 +188,37 @@ export const PopupApp: React.FC = () => {
         <button
           type="button"
           onClick={() => void handleParseActivePdf()}
-          className="w-full flex items-center justify-between gap-2 rounded-xl border border-brand-300 dark:border-brand-400/40 bg-brand-50 dark:bg-brand-900/35 px-3 py-2.5 text-left hover:bg-brand-100/80 dark:hover:bg-brand-900/55 transition-colors"
+          className="w-full flex items-center justify-between gap-2 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] px-3 py-2.5 text-left hover:bg-[var(--bg-raised)] active:scale-[0.99] transition-colors duration-150 ease-craft"
         >
-          <div className="flex items-center gap-2 min-w-0">
-            <FileText className="w-4 h-4 text-brand-700 dark:text-brand-400 shrink-0" />
+          <div className="flex items-center gap-2.5 min-w-0">
+            <FileText className="w-4 h-4 text-[var(--accent-ink)] shrink-0" strokeWidth={1.5} />
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-slate-950 dark:text-brand-100">
-                Parse Current PDF
+              <div className="text-xs font-medium text-[var(--text-primary)]">
+                Parse active PDF
               </div>
-              <div className="text-[10px] text-brand-800 dark:text-brand-300 truncate">
+              <div className="text-xs text-[var(--text-secondary)] truncate">
                 {activeTab.title}
               </div>
             </div>
           </div>
-          <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-brand-700 dark:text-brand-400">
-            Run
+          <span className="shrink-0 px-2 py-0.5 rounded-md bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-medium">
+            Open
           </span>
         </button>
       )}
 
       {/* Restricted Tab Warning */}
       {activeTab?.isRestricted && (
-        <div className="rounded-xl border border-amber-200 dark:border-amber-800/50 bg-amber-50/80 dark:bg-amber-950/40 px-3 py-2 flex items-start gap-2 text-[11px] text-amber-800 dark:text-amber-200">
-          <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600" />
-          <span>
+        <div className="rounded-xl border border-[var(--warning-border)] bg-[var(--warning-tint)] px-3 py-2.5 flex items-start gap-2 text-xs text-[var(--warning)]">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} />
+          <span className="leading-snug">
             This browser restricts screen capture on system pages. Switch to an assignment tab or upload a PDF.
           </span>
         </div>
       )}
 
       {errorMsg && (
-        <div className="rounded-xl border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 text-[11px] text-rose-700 dark:text-rose-200">
+        <div className="rounded-xl border border-[var(--negative-border)] bg-[var(--negative-tint)] px-3 py-2 text-xs text-[var(--negative)]">
           {errorMsg}
         </div>
       )}
@@ -225,35 +227,35 @@ export const PopupApp: React.FC = () => {
       <button
         type="button"
         onClick={() => void handleToggleMultiCapture()}
-        className={`w-full rounded-xl border px-3 py-2 flex items-center justify-between gap-2 text-left transition-colors ${
+        className={`w-full rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2 text-left transition-colors duration-150 ease-craft ${
           multiCapture || queuedCount > 0
-            ? 'border-brand-500 bg-brand-50/90 dark:bg-brand-900/35 text-brand-900 dark:text-brand-200'
-            : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-brand-400'
+            ? 'border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--text-primary)]'
+            : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
         }`}
       >
-        <div className="flex items-center gap-2 min-w-0">
-          <Layers className="w-3.5 h-3.5 text-brand-700 dark:text-brand-400 shrink-0" />
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Layers className="w-4 h-4 text-[var(--text-secondary)] shrink-0" strokeWidth={1.5} />
           <div className="min-w-0">
-            <div className="text-[11px] font-semibold">
+            <div className="text-xs font-medium text-[var(--text-primary)]">
               Multi-Page Capture Stitcher
             </div>
-            <div className="text-[10px] opacity-75 truncate">
+            <div className="text-xs text-[var(--text-muted)] truncate">
               {queuedCount > 0
-                ? `${queuedCount} shot${queuedCount === 1 ? '' : 's'} queued in Side Panel`
+                ? `${queuedCount} shot${queuedCount === 1 ? '' : 's'} queued in panel`
                 : multiCapture
-                  ? 'On — snips & captures queue before AI analysis'
-                  : 'Off — snap 2–3+ shots before stitching'}
+                  ? 'On — snips & captures queue before analysis'
+                  : 'Off — capture 2–3+ shots before stitching'}
             </div>
           </div>
         </div>
         <span
-          className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+          className={`shrink-0 px-2 py-0.5 rounded-md font-mono tabular text-xs font-medium ${
             multiCapture || queuedCount > 0
-              ? 'bg-brand-400 text-slate-950'
-              : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+              ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+              : 'bg-[var(--bg-raised)] text-[var(--text-muted)]'
           }`}
         >
-          {multiCapture || queuedCount > 0 ? 'ON' : 'OFF'}
+          {multiCapture || queuedCount > 0 ? 'On' : 'Off'}
         </span>
       </button>
 
@@ -263,12 +265,12 @@ export const PopupApp: React.FC = () => {
           type="button"
           disabled={activeTab?.isRestricted}
           onClick={() => void handleSnipArea()}
-          className="flex flex-col items-start gap-1.5 rounded-xl bg-brand-400 hover:bg-brand-500 disabled:opacity-45 text-slate-950 p-3 text-left shadow-sm transition-colors"
+          className="flex flex-col items-start gap-2 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-[var(--accent-fg)] p-3 text-left shadow-soft active:scale-[0.98] transition-colors duration-150 ease-craft"
         >
-          <Crop className="w-4 h-4" />
+          <Crop className="w-4 h-4" strokeWidth={1.5} />
           <div>
-            <div className="text-xs font-bold">Snip Area</div>
-            <div className="text-[10px] text-slate-800 font-medium">Drag to select</div>
+            <div className="text-xs font-medium">Snip Area</div>
+            <div className="text-xs opacity-85">Drag to select</div>
           </div>
         </button>
 
@@ -276,12 +278,14 @@ export const PopupApp: React.FC = () => {
           type="button"
           disabled={activeTab?.isRestricted}
           onClick={() => void handleFullPageCapture()}
-          className="flex flex-col items-start gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-brand-500 dark:hover:border-brand-400 disabled:opacity-45 p-3 text-left shadow-soft transition-colors"
+          className="flex flex-col items-start gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-raised)] hover:border-[var(--border-strong)] disabled:opacity-45 p-3 text-left shadow-soft active:scale-[0.98] transition-colors duration-150 ease-craft"
         >
-          <Camera className="w-4 h-4 text-brand-700 dark:text-brand-400" />
+          <Camera className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.5} />
           <div>
-            <div className="text-xs font-semibold">Full Page Capture</div>
-            <div className="text-[10px] text-slate-500 dark:text-slate-400">
+            <div className="text-xs font-medium text-[var(--text-primary)]">
+              Full Page Capture
+            </div>
+            <div className="text-xs text-[var(--text-muted)]">
               Visible viewport
             </div>
           </div>
@@ -290,13 +294,15 @@ export const PopupApp: React.FC = () => {
         <button
           type="button"
           onClick={() => void handleUploadPdf()}
-          className="flex flex-col items-start gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-brand-500 dark:hover:border-brand-400 p-3 text-left shadow-soft transition-colors"
+          className="flex flex-col items-start gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-raised)] hover:border-[var(--border-strong)] p-3 text-left shadow-soft active:scale-[0.98] transition-colors duration-150 ease-craft"
         >
-          <FileUp className="w-4 h-4 text-brand-700 dark:text-brand-400" />
+          <FileUp className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.5} />
           <div>
-            <div className="text-xs font-semibold">Upload PDF / Word</div>
-            <div className="text-[10px] text-slate-500 dark:text-slate-400">
-              Select pages (.pdf/.docx)
+            <div className="text-xs font-medium text-[var(--text-primary)]">
+              Upload PDF / Word
+            </div>
+            <div className="text-xs text-[var(--text-muted)]">
+              Select pages
             </div>
           </div>
         </button>
@@ -304,12 +310,14 @@ export const PopupApp: React.FC = () => {
         <button
           type="button"
           onClick={handleOpenSidePanel}
-          className="flex flex-col items-start gap-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-brand-500 dark:hover:border-brand-400 p-3 text-left shadow-soft transition-colors"
+          className="flex flex-col items-start gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-raised)] hover:border-[var(--border-strong)] p-3 text-left shadow-soft active:scale-[0.98] transition-colors duration-150 ease-craft"
         >
-          <PanelRightOpen className="w-4 h-4 text-brand-700 dark:text-brand-400" />
+          <PanelRightOpen className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.5} />
           <div>
-            <div className="text-xs font-semibold">Open Side Panel</div>
-            <div className="text-[10px] text-slate-500 dark:text-slate-400">
+            <div className="text-xs font-medium text-[var(--text-primary)]">
+              Open Side Panel
+            </div>
+            <div className="text-xs text-[var(--text-muted)]">
               View checklists
             </div>
           </div>
@@ -321,18 +329,18 @@ export const PopupApp: React.FC = () => {
         <button
           type="button"
           onClick={handleOpenSidePanel}
-          className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:border-brand-500 dark:hover:border-brand-400 transition-colors"
+          className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-raised)] hover:border-[var(--border-strong)] px-3 py-2.5 flex items-center justify-between gap-2 text-left transition-colors duration-150 ease-craft"
         >
           <div className="min-w-0">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-              Next Due
+            <div className="text-xs text-[var(--text-muted)]">
+              Next due
             </div>
-            <div className="text-xs font-semibold truncate text-slate-800 dark:text-slate-200">
+            <div className="text-xs font-medium truncate text-[var(--text-primary)] mt-0.5">
               {nextDue.assignmentTitle}
             </div>
           </div>
-          <span className="shrink-0 inline-flex items-center gap-1 text-[10px] font-semibold text-brand-700 dark:text-brand-400">
-            <Clock className="w-3 h-3" />
+          <span className="shrink-0 inline-flex items-center gap-1.5 text-xs font-mono tabular text-[var(--accent-ink)]">
+            <Clock className="w-3.5 h-3.5" strokeWidth={1.5} />
             {getDeadlineBadge(nextDue.deadline.isoDate).label}
           </span>
         </button>

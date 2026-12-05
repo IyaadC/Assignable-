@@ -37,6 +37,7 @@ import {
 } from '../storage';
 import {
   completeAndAdvanceFocus,
+  previousFocusSubtask,
   resolveFocusSubtask,
   skipCurrentFocusSubtask,
 } from '../focusUtils';
@@ -54,7 +55,7 @@ import {
   pauseTimerState,
   resetTimerState,
 } from '../timerUtils';
-import { groupSubtasksForDisplay } from '../subtaskGrouping';
+import { formatRuleIndex, groupSubtasksForDisplay } from '../subtaskGrouping';
 import { getRuntimeUrl, isExtensionContext } from '../browserApi';
 import { createManifest, getOutDir } from '../../../build.target.mjs';
 
@@ -292,6 +293,10 @@ describe('subtaskGrouping', () => {
 
     expect(groups[2]).toMatchObject({ mainIndex: 3, tone: 0, isBrokenDown: false });
     expect(groups[2].items[0].stepLabel).toBe('Task 3');
+
+    expect(formatRuleIndex('Task 1')).toBe('01');
+    expect(formatRuleIndex('Step 2.1')).toBe('02.1');
+    expect(formatRuleIndex('Task 12')).toBe('12');
   });
 });
 
@@ -305,10 +310,10 @@ describe('multi-browser manifest & runtime helpers', () => {
     const edgeManifest = createManifest('edge');
     const firefoxManifest = createManifest('firefox');
 
-    // Browser-neutral store metadata, <=132 char Chrome policy description, version 1.0.1, no update_url
+    // Browser-neutral store metadata, <=132 char Chrome policy description, version 1.0.4, no update_url
     for (const m of [chromeManifest, edgeManifest, firefoxManifest]) {
       expect(m.manifest_version).toBe(3);
-      expect(m.version).toBe('1.0.1');
+      expect(m.version).toBe('1.0.4');
       expect(m.description.length).toBeLessThanOrEqual(132);
       expect(m.name).not.toMatch(/chrome|edge|firefox/i);
       expect(m.description).not.toMatch(/chrome|edge|firefox/i);
@@ -767,6 +772,15 @@ describe('focusUtils (Single-Task Focus Mode)', () => {
     const afterSkip = skipCurrentFocusSubtask(tasks, 's2', []);
     expect(afterSkip.activeSubtask?.id).toBe('s3');
     expect(afterSkip.skippedIds).toEqual(['s2']);
+
+    // Previous steps backward and un-skips s2 cleanly
+    const backToPrev = previousFocusSubtask(tasks, 's3', afterSkip.skippedIds);
+    expect(backToPrev.activeSubtask?.id).toBe('s2');
+    expect(backToPrev.skippedIds).toEqual([]);
+
+    // Previous on the first incomplete task wraps to the last incomplete task
+    const wrappedPrev = previousFocusSubtask(tasks, 's2', []);
+    expect(wrappedPrev.activeSubtask?.id).toBe('s3');
 
     // Skipping the last remaining unskipped task cycles back cleanly
     const cycled = skipCurrentFocusSubtask(tasks, 's3', afterSkip.skippedIds);

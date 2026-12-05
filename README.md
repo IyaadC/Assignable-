@@ -204,6 +204,7 @@ Compress-Archive -Path dist-firefox\* -DestinationPath assignable-firefox.zip -F
 │   ├── sidepanel/             # Primary Side Panel / Sidebar workspace
 │   ├── types/index.ts         # Shared TypeScript interfaces
 │   └── utils/                 # browserApi, builtInAi, aiClient, pdfParser, docxParser, storage, exporters & tests
+├── PRIVACY.md                 # Extension privacy policy
 ├── STORE_LISTING.md           # Chrome Web Store, Edge Add-ons & Firefox AMO store copy
 ├── popup.html
 ├── sidepanel.html

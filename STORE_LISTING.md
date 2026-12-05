@@ -77,6 +77,7 @@ Turn messy assignment pages, syllabi, PDFs, and Word documents into step-by-step
 Use this section when filling out the **Chrome Web Store Privacy Practices** tab, **Edge Add-ons Certification Notes**, and **Firefox AMO Reviewer Notes**:
 
 ### Privacy Policy Summary
+See [PRIVACY.md](PRIVACY.md) for the standalone privacy policy (contact: `kipakip4@gmail.com`).
 - **No Developer Backend / No Analytics:** Assignable does not operate any remote server, analytics tracker, or telemetry service.
 - **Local-Only Storage:** All saved assignments, subtasks, micro-steps, timers, settings, and user-entered API keys are stored strictly locally via `browser.storage.local` / `browser.storage.session`.
 - **User-Triggered AI Transmission Only:** Webpage screenshots, pasted text, and extracted document pages leave the browser **only** when the user explicitly triggers an analysis/breakdown action—and are sent **only** directly from the browser to the user's selected AI provider (Google Gemini, OpenRouter, Mistral AI, or OpenAI), or processed 100% on-device via Chrome's local `LanguageModel` API when enabled and available.

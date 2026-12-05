@@ -12,30 +12,29 @@ export const BrandMark: React.FC<BrandMarkProps> = ({ className = 'w-7 h-7' }) =
     className={className}
     aria-hidden="true"
   >
-    <rect width="32" height="32" rx="8" fill="#090D16" />
+    <rect width="32" height="32" rx="8" fill="#1F1B16" />
     <rect
-      x="0.75"
-      y="0.75"
-      width="30.5"
-      height="30.5"
-      rx="7.25"
-      stroke="#39FF14"
-      strokeOpacity="0.65"
-      strokeWidth="1.5"
+      x="0.5"
+      y="0.5"
+      width="31"
+      height="31"
+      rx="7.5"
+      stroke="#EFE9DE"
+      strokeOpacity="0.14"
     />
-    {/* Crisp uppercase A */}
+    {/* Uppercase A in warm paper ink */}
     <path
-      d="M7.5 24.5L14.5 7.5H17.5L24.5 24.5"
-      stroke="#FFFFFF"
-      strokeWidth="2.8"
+      d="M8.5 23.5L14.8 8.5H17.2L23.5 23.5"
+      stroke="#FDFBF7"
+      strokeWidth="2.4"
       strokeLinecap="round"
       strokeLinejoin="round"
     />
-    {/* Checkmark tick forming the crossbar and sweeping up-right */}
+    {/* Checkmark stroke in forest sage ink */}
     <path
-      d="M9.5 18.2L14.2 22.2L24.8 10.2"
-      stroke="#39FF14"
-      strokeWidth="2.9"
+      d="M10.2 18L14.5 21.6L23.8 10.8"
+      stroke="#52A875"
+      strokeWidth="2.5"
       strokeLinecap="round"
       strokeLinejoin="round"
     />

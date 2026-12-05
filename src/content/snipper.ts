@@ -32,8 +32,8 @@ import type { ExtensionMessage, SnipRect } from '../types';
       user-select: none;
       -webkit-user-select: none;
       overflow: hidden;
-      background: rgba(15, 23, 42, 0.45);
-      transition: background 120ms ease;
+      background: rgba(22, 21, 19, 0.44);
+      transition: background 150ms cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .overlay.dragging {
@@ -43,9 +43,9 @@ import type { ExtensionMessage, SnipRect } from '../types';
     .selection-box {
       position: fixed;
       display: none;
-      border: 2px solid #39ff14;
-      border-radius: 4px;
-      box-shadow: 0 0 0 99999px rgba(15, 23, 42, 0.52), 0 0 0 1px rgba(255, 255, 255, 0.4) inset;
+      border: 2px solid #52a875;
+      border-radius: 6px;
+      box-shadow: 0 0 0 99999px rgba(22, 21, 19, 0.52), 0 0 0 1px rgba(253, 251, 247, 0.25) inset;
       pointer-events: none;
     }
 
@@ -56,17 +56,19 @@ import type { ExtensionMessage, SnipRect } from '../types';
     .dimensions {
       position: absolute;
       right: 0;
-      bottom: -26px;
-      padding: 2px 7px;
+      bottom: -28px;
+      padding: 2px 8px;
       border-radius: 4px;
-      background: #0f172a;
-      color: #f8fafc;
+      background: #1c1a18;
+      border: 1px solid rgba(239, 233, 222, 0.14);
+      color: #efe9de;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 500;
       line-height: 16px;
       white-space: nowrap;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
     }
 
     .banner {
@@ -78,33 +80,33 @@ import type { ExtensionMessage, SnipRect } from '../types';
       align-items: center;
       gap: 10px;
       padding: 8px 14px;
-      border-radius: 9999px;
-      background: rgba(15, 23, 42, 0.92);
-      color: #f8fafc;
-      border: 1px solid rgba(148, 163, 184, 0.25);
-      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.35);
-      font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
-      font-size: 12.5px;
+      border-radius: 10px;
+      background: #1c1a18;
+      color: #efe9de;
+      border: 1px solid rgba(239, 233, 222, 0.14);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+      font-family: 'SF Pro Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      font-size: 12px;
       font-weight: 500;
       pointer-events: none;
-      backdrop-filter: blur(8px);
     }
 
     .dot {
       width: 8px;
       height: 8px;
       border-radius: 9999px;
-      background: #39ff14;
-      box-shadow: 0 0 0 3px rgba(57, 255, 20, 0.28);
+      background: #52a875;
     }
 
     .kbd {
       padding: 1px 6px;
       border-radius: 4px;
-      background: rgba(255, 255, 255, 0.12);
-      color: #e2e8f0;
+      background: #262421;
+      border: 1px solid rgba(239, 233, 222, 0.14);
+      color: #aaa398;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 500;
     }
   `;
 

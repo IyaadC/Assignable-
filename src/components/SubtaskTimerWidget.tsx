@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
@@ -23,7 +23,7 @@ interface SubtaskTimerWidgetProps {
   nowMs: number;
   bufferedMinutes: number;
   compact?: boolean;
-  onStart: (mode?: TimerMode, warmUp?: boolean) => void;
+  onStart: (mode?: TimerMode, warmUp?: boolean, extraMinutes?: number) => void;
   onPause: () => void;
   onResume: () => void;
   onReset: () => void;
@@ -47,55 +47,93 @@ export const SubtaskTimerWidget: React.FC<SubtaskTimerWidgetProps> = ({
   onDismiss,
 }) => {
   const isThisTask = activeTimer?.subtaskId === subtask.id;
-  const snap = isThisTask && activeTimer ? computeTimerSnapshot(activeTimer, nowMs) : null;
+  const [preferredMode, setPreferredMode] = useState<TimerMode>('countdown');
+  const [preStartExtraMin, setPreStartExtraMin] = useState(0);
 
-  const isRunning = Boolean(isThisTask && activeTimer?.status === 'running' && !snap?.isFinished);
+  useEffect(() => {
+    if (isThisTask && activeTimer) {
+      setPreferredMode(activeTimer.mode);
+      setPreStartExtraMin(0);
+    }
+  }, [isThisTask, activeTimer?.mode, activeTimer?.subtaskId]);
+
+  useEffect(() => {
+    setPreStartExtraMin(0);
+    if (!isThisTask) {
+      setPreferredMode('countdown');
+    }
+  }, [subtask.id]);
+
+  const snap =
+    isThisTask && activeTimer ? computeTimerSnapshot(activeTimer, nowMs) : null;
+
+  const isRunning = Boolean(
+    isThisTask && activeTimer?.status === 'running' && !snap?.isFinished,
+  );
   const isFinished = Boolean(isThisTask && snap?.isFinished);
-  const mode: TimerMode = isThisTask && activeTimer ? activeTimer.mode : 'countdown';
+  const mode: TimerMode =
+    isThisTask && activeTimer ? activeTimer.mode : preferredMode;
 
+  const idleCountdownSeconds = Math.max(1, bufferedMinutes + preStartExtraMin) * 60;
   const displaySeconds = snap
     ? mode === 'countdown'
       ? snap.remainingSeconds
       : snap.totalElapsedSeconds
-    : Math.max(1, bufferedMinutes) * 60;
+    : mode === 'stopwatch'
+      ? 0
+      : idleCountdownSeconds;
 
   const totalActualSeconds =
     (subtask.actualSeconds ?? 0) + (snap ? snap.unflushedElapsedSeconds : 0);
 
+  const handleModeToggle = (nextMode: TimerMode) => {
+    setPreferredMode(nextMode);
+    if (isThisTask) {
+      onSwitchMode(nextMode);
+    }
+  };
+
+  const handlePlusFiveClick = () => {
+    if (isThisTask) {
+      onAddFiveMin();
+      return;
+    }
+    setPreferredMode('countdown');
+    setPreStartExtraMin((prev) => prev + 5);
+  };
+
   return (
     <div
-      className={`rounded-xl border p-3 space-y-2.5 transition-all ${
-        isFinished
-          ? 'border-brand-500 bg-brand-50 dark:bg-emerald-950/40'
-          : isRunning
-            ? 'border-brand-500/60 dark:border-brand-400/50 bg-brand-50/50 dark:bg-emerald-950/25'
-            : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60'
+      className={`rounded-xl border p-3 space-y-3 transition-colors duration-150 ease-craft ${
+        isFinished || isRunning
+          ? 'border-[var(--accent-border)] bg-[var(--accent-tint)]'
+          : 'border-[var(--border-hairline)] bg-[var(--bg-page)]'
       }`}
     >
       {/* Top Row: Label + Mode + Dismiss */}
       <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0 flex items-center gap-1.5">
-          <Timer className="w-3.5 h-3.5 text-brand-700 dark:text-brand-400 shrink-0" />
-          <span className="text-[11px] font-bold text-slate-800 dark:text-slate-100 truncate">
+        <div className="min-w-0 flex items-center gap-2">
+          <Timer className="w-4 h-4 text-[var(--accent-ink)] shrink-0" strokeWidth={1.5} />
+          <span className="text-xs font-medium text-[var(--text-primary)] truncate">
             {isThisTask && activeTimer?.isWarmUp
-              ? '5-Min Warm-Up'
+              ? '5-minute warm-up'
               : compact
                 ? `Timer: ${subtask.title}`
-                : 'Subtask Timer'}
+                : 'Subtask timer'}
           </span>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <div className="inline-flex rounded-md border border-slate-200 dark:border-slate-700 overflow-hidden text-[10px] font-semibold">
+          <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-0.5 text-xs">
             {(['countdown', 'stopwatch'] as TimerMode[]).map((m) => (
               <button
                 key={m}
                 type="button"
-                onClick={() => onSwitchMode(m)}
-                className={`px-1.5 py-0.5 capitalize transition-colors ${
+                onClick={() => handleModeToggle(m)}
+                className={`px-2 py-0.5 rounded text-xs font-medium transition-colors duration-150 ease-craft ${
                   mode === m
-                    ? 'bg-brand-400 text-slate-950'
-                    : 'bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {m === 'countdown' ? 'Timer' : 'Stopwatch'}
@@ -107,10 +145,10 @@ export const SubtaskTimerWidget: React.FC<SubtaskTimerWidgetProps> = ({
             <button
               type="button"
               onClick={onDismiss}
-              className="p-0.5 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+              className="w-7 h-7 inline-flex items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-raised)] transition-colors duration-150 ease-craft"
               aria-label="Hide timer bar"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-3.5 h-3.5" strokeWidth={1.5} />
             </button>
           )}
         </div>
@@ -118,14 +156,14 @@ export const SubtaskTimerWidget: React.FC<SubtaskTimerWidgetProps> = ({
 
       {/* Clock + Controls */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-baseline gap-2.5">
-          <span className="text-2xl font-mono font-extrabold tracking-tight text-slate-900 dark:text-slate-100">
+        <div className="flex items-baseline gap-3">
+          <span className="text-2xl font-mono tabular font-medium tracking-tight text-[var(--text-primary)]">
             {formatTimerClock(displaySeconds)}
           </span>
-          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 dark:text-slate-400">
-            <Clock className="w-2.5 h-2.5" />
+          <span className="inline-flex items-center gap-1.5 text-xs font-mono tabular text-[var(--text-muted)]">
+            <Clock className="w-3.5 h-3.5" strokeWidth={1.5} />
             Spent {formatActualTimeSpent(totalActualSeconds)} / Est{' '}
-            {formatMinutes(bufferedMinutes)}
+            {formatMinutes(bufferedMinutes + preStartExtraMin)}
           </span>
         </div>
 
@@ -133,39 +171,39 @@ export const SubtaskTimerWidget: React.FC<SubtaskTimerWidgetProps> = ({
           {!isThisTask ? (
             <button
               type="button"
-              onClick={() => onStart(mode, false)}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-brand-400 hover:bg-brand-500 text-slate-950 text-xs font-bold shadow-sm transition-colors"
+              onClick={() => onStart(mode, false, preStartExtraMin)}
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium shadow-soft active:scale-[0.98] transition-colors duration-150 ease-craft"
             >
-              <Play className="w-3.5 h-3.5 fill-current" />
+              <Play className="w-3.5 h-3.5" strokeWidth={1.5} />
               Start
             </button>
           ) : isRunning ? (
             <button
               type="button"
               onClick={onPause}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-500 text-slate-950 text-xs font-bold shadow-sm transition-colors"
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[var(--warning-border)] bg-[var(--warning-tint)] text-[var(--warning)] text-xs font-medium hover:opacity-90 active:scale-[0.98] transition-colors duration-150 ease-craft"
             >
-              <Pause className="w-3.5 h-3.5 fill-current" />
+              <Pause className="w-3.5 h-3.5" strokeWidth={1.5} />
               Pause
             </button>
           ) : (
             <button
               type="button"
               onClick={onResume}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-brand-400 hover:bg-brand-500 text-slate-950 text-xs font-bold shadow-sm transition-colors"
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium shadow-soft active:scale-[0.98] transition-colors duration-150 ease-craft"
             >
-              <Play className="w-3.5 h-3.5 fill-current" />
+              <Play className="w-3.5 h-3.5" strokeWidth={1.5} />
               {isFinished ? 'Restart' : 'Resume'}
             </button>
           )}
 
           <button
             type="button"
-            onClick={onAddFiveMin}
-            className="inline-flex items-center gap-0.5 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-brand-500 text-[11px] font-semibold text-slate-700 dark:text-slate-200 transition-colors"
-            title="Add 5 minutes to timer"
+            onClick={handlePlusFiveClick}
+            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-raised)] hover:border-[var(--border-strong)] text-xs font-mono tabular font-medium text-[var(--text-primary)] active:scale-[0.98] transition-colors duration-150 ease-craft"
+            title="Add 5 minutes to countdown timer"
           >
-            <Plus className="w-3 h-3" />
+            <Plus className="w-3.5 h-3.5" strokeWidth={1.5} />
             5m
           </button>
 
@@ -173,33 +211,20 @@ export const SubtaskTimerWidget: React.FC<SubtaskTimerWidgetProps> = ({
             <button
               type="button"
               onClick={onReset}
-              className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition-colors"
+              className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-raised)] transition-colors duration-150 ease-craft"
               aria-label="Reset timer"
               title="Reset timer"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.5} />
             </button>
           )}
         </div>
       </div>
 
-      {/* Progress Bar for Countdown */}
-      {mode === 'countdown' && snap && (
-        <div className="h-1.5 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
-          <div
-            className="h-full rounded-full bg-brand-500 dark:bg-brand-400 transition-all duration-500"
-            style={{ width: `${Math.round(snap.progressRatio * 100)}%` }}
-          />
-        </div>
-      )}
-
-      {/* Completion Cue */}
       {isFinished && (
-        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-brand-800 dark:text-brand-300">
-          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-          <span>
-            Time&apos;s up! Wrap up this step or tap <strong>+5m</strong> if you need a bit more time.
-          </span>
+        <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--accent-ink)]">
+          <CheckCircle2 className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+          Time is up. Mark this step done, resume, or add 5 minutes.
         </div>
       )}
     </div>

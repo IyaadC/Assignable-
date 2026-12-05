@@ -66,3 +66,19 @@ export function groupSubtasksForDisplay(
 
   return groups;
 }
+
+/**
+ * Formats a raw step label ("Task 1", "Step 2.1") into a compact
+ * ruled-index number ("01", "02.1") for tabular margin alignment.
+ */
+export function formatRuleIndex(stepLabel: string): string {
+  const stepMatch = /^Step\s+(\d+)\.(\d+)$/i.exec(stepLabel.trim());
+  if (stepMatch) {
+    return `${stepMatch[1].padStart(2, '0')}.${stepMatch[2]}`;
+  }
+  const taskMatch = /^Task\s+(\d+)$/i.exec(stepLabel.trim());
+  if (taskMatch) {
+    return taskMatch[1].padStart(2, '0');
+  }
+  return stepLabel;
+}

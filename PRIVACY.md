@@ -18,4 +18,4 @@ Assignable only accesses content when you explicitly trigger a capture or PDF pa
 Your AI API key, preferences (such as time-buffer multipliers), and saved assignment checklists are stored locally in your browser via extension storage (`storage.local` / `storage.session`). You can delete this data at any time by clearing extension data or uninstalling the extension.
 
 ## 4. Contact
-If you have questions about this privacy policy, please contact `kipakip4@gmail.com`. 
+If you have questions about this privacy policy, please contact `kipakip4@gmail.com`.

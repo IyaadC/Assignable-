@@ -188,52 +188,52 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-[2px] p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-title"
     >
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+      <div className="w-full max-w-md rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-card overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-hairline)]">
           <div>
             <h2
               id="settings-title"
-              className="text-base font-semibold text-slate-900 dark:text-slate-100"
+              className="text-base font-medium text-[var(--text-primary)]"
             >
               Settings
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              AI provider, study buffer & appearance
+            <p className="text-xs text-[var(--text-muted)]">
+              AI provider, study buffer &amp; appearance
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-raised)] transition-colors duration-150 ease-craft"
             aria-label="Close settings"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" strokeWidth={1.5} />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-5 max-h-[80vh] overflow-y-auto">
           {/* Built-in On-Device AI (Zero API Key) */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-3.5 space-y-2.5">
+          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-page)] p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Cpu className="w-4 h-4 text-brand-700 dark:text-brand-400 shrink-0" />
-                <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                  Built-In Browser AI (No API Key)
+                <Cpu className="w-4 h-4 text-[var(--text-secondary)] shrink-0" strokeWidth={1.5} />
+                <span className="text-xs font-medium text-[var(--text-primary)]">
+                  Built-in browser AI (no API key)
                 </span>
               </div>
               <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                className={`px-2 py-0.5 rounded-md border text-xs font-medium capitalize ${
                   builtInCap?.availability === 'available'
-                    ? 'bg-brand-400 text-slate-950'
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent-ink)]'
                     : builtInCap?.availability === 'downloadable' ||
                         builtInCap?.availability === 'downloading'
-                      ? 'bg-amber-200 text-amber-900 dark:bg-amber-900/50 dark:text-amber-200'
-                      : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                      ? 'border-[var(--warning-border)] bg-[var(--warning-tint)] text-[var(--warning)]'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-raised)] text-[var(--text-muted)]'
                 }`}
               >
                 {builtInCap?.availability ?? 'checking'}
@@ -247,9 +247,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onChange={(e) =>
                   setDraft({ ...draft, preferBuiltInAi: e.target.checked })
                 }
-                className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-700 accent-brand-500"
+                className="mt-0.5 h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--accent)]"
               />
-              <span className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+              <span className="text-xs text-[var(--text-secondary)] leading-snug">
                 Automatically use on-device AI first when available, and fall back to your cloud key if unsupported or prompt exceeds local limits.
               </span>
             </label>
@@ -259,23 +259,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 type="button"
                 disabled={downloadProgress !== null}
                 onClick={() => void handleDownloadBuiltIn()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-400 hover:bg-brand-500 disabled:opacity-60 text-slate-950 text-[11px] font-bold transition-colors"
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-60 text-[var(--accent-fg)] text-xs font-medium active:scale-[0.98] transition-colors duration-150 ease-craft"
               >
-                <Download className="w-3.5 h-3.5" />
+                <Download className="w-4 h-4" strokeWidth={1.5} />
                 {downloadProgress !== null
-                  ? `Downloading (${downloadProgress}%)...`
-                  : 'Download On-Device Model'}
+                  ? `Downloading (${downloadProgress}%)`
+                  : 'Download on-device model'}
               </button>
             )}
 
             {builtInCap?.availability === 'unavailable' && (
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">
-                Requires Chrome 138+ desktop with ≥ 22 GB free disk and 16+ GB RAM (or &gt;4 GB VRAM). Unsupported on Firefox &amp; 8 GB laptops — use a free Gemini or OpenRouter key below.
+              <p className="text-xs text-[var(--text-muted)] leading-snug">
+                Requires Chrome 138+ desktop with ≥ 22 GB free disk and 16+ GB RAM (or &gt;4 GB VRAM). Unsupported on Firefox, default Edge Stable, and 8 GB laptops — use a free Gemini or OpenRouter key below.
               </p>
             )}
 
             {downloadError && (
-              <p className="text-[11px] text-rose-600 dark:text-rose-400 font-medium">
+              <p className="text-xs text-[var(--negative)] font-medium">
                 {downloadError}
               </p>
             )}
@@ -283,10 +283,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {/* AI Provider */}
           <div className="space-y-2">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <label className="block text-xs font-medium text-[var(--text-secondary)]">
               {draft.provider === 'builtin'
-                ? 'AI Provider'
-                : 'Cloud / Fallback AI Provider'}
+                ? 'AI provider'
+                : 'Cloud / fallback AI provider'}
             </label>
             <div className="grid grid-cols-2 gap-2">
               {PROVIDER_META.map((meta) => {
@@ -296,14 +296,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     key={meta.id}
                     type="button"
                     onClick={() => setDraft({ ...draft, provider: meta.id })}
-                    className={`px-3 py-2 rounded-xl border text-left transition-all ${
+                    className={`px-3 py-2 rounded-lg border text-left transition-colors duration-150 ease-craft ${
                       selected
-                        ? 'border-brand-600 dark:border-brand-400 bg-brand-50 dark:bg-brand-900/35 text-brand-800 dark:text-brand-300 ring-1 ring-brand-500/35'
-                        : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-300'
+                        ? 'border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--text-primary)]'
+                        : 'border-[var(--border-hairline)] bg-[var(--bg-page)] hover:border-[var(--border-strong)] text-[var(--text-secondary)]'
                     }`}
                   >
-                    <div className="text-xs font-semibold">{meta.title}</div>
-                    <div className="text-[10px] opacity-75">{meta.subtitle}</div>
+                    <div className="text-xs font-medium text-[var(--text-primary)]">{meta.title}</div>
+                    <div className="text-xs text-[var(--text-muted)]">{meta.subtitle}</div>
                   </button>
                 );
               })}
@@ -311,10 +311,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* Model Selector */}
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <label
               htmlFor="model-select"
-              className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400"
+              className="block text-xs font-medium text-[var(--text-secondary)]"
             >
               Model
             </label>
@@ -327,7 +327,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   models: { ...draft.models, [draft.provider]: e.target.value },
                 })
               }
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              className="w-full h-9 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
             >
               {PROVIDER_MODELS[draft.provider].map((m) => (
                 <option key={m.value} value={m.value}>
@@ -337,21 +337,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </select>
 
             {draft.provider === 'gemini' && (
-              <div className="mt-2 space-y-2">
-                <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 cursor-pointer">
+              <div className="pt-1 space-y-2">
+                <label className="flex items-start gap-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] p-3 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={draft.geminiAutoFallback}
                     onChange={(e) =>
                       setDraft({ ...draft, geminiAutoFallback: e.target.checked })
                     }
-                    className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-700 accent-brand-500"
+                    className="mt-0.5 h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--accent)]"
                   />
                   <div className="space-y-0.5">
-                    <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    <div className="text-xs font-medium text-[var(--text-primary)]">
                       Auto-fallback to newer models if unavailable (404/503)
                     </div>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                    <p className="text-xs text-[var(--text-muted)] leading-snug">
                       Tries <code className="font-mono">gemini-2.5-flash</code> first, then steps up to{' '}
                       <code className="font-mono">gemini-3.5-flash-lite</code> and{' '}
                       <code className="font-mono">gemini-3.8-flash</code>.
@@ -360,7 +360,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </label>
 
                 {draft.geminiAutoFallback && (
-                  <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 cursor-pointer">
+                  <label className="flex items-start gap-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] p-3 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={draft.geminiFallbackOnRateLimit}
@@ -370,14 +370,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           geminiFallbackOnRateLimit: e.target.checked,
                         })
                       }
-                      className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-700 accent-brand-500"
+                      className="mt-0.5 h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--accent)]"
                     />
                     <div className="space-y-0.5">
-                      <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      <div className="text-xs font-medium text-[var(--text-primary)]">
                         Also fall back across models on rate limit (429)
                       </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
-                        Stretches free-tier daily/minute limits by rotating to the next Gemini model bucket on HTTP 429.
+                      <p className="text-xs text-[var(--text-muted)] leading-snug">
+                        Stretches free-tier daily limits by rotating to the next Gemini model bucket on HTTP 429.
                       </p>
                     </div>
                   </label>
@@ -391,9 +391,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="space-y-1.5">
               <label
                 htmlFor="api-key-input"
-                className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400"
+                className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]"
               >
-                <KeyRound className="w-3.5 h-3.5" />
+                <KeyRound className="w-3.5 h-3.5 text-[var(--text-muted)]" strokeWidth={1.5} />
                 {activeProviderMeta.keyLabel}
               </label>
               <div className="relative">
@@ -412,18 +412,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   }
                   placeholder={activeProviderMeta.keyPlaceholder}
                   autoComplete="off"
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 pl-3 pr-10 py-2 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  className="w-full h-9 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] pl-3 pr-10 text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
                 />
                 <button
                   type="button"
                   onClick={() => setShowKey((prev) => !prev)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                   aria-label={showKey ? 'Hide API key' : 'Show API key'}
                 >
-                  {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {showKey ? (
+                    <EyeOff className="w-4 h-4" strokeWidth={1.5} />
+                  ) : (
+                    <Eye className="w-4 h-4" strokeWidth={1.5} />
+                  )}
                 </button>
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[var(--text-muted)] leading-snug">
                 {activeProviderMeta.keyHelp} Stored locally on your device.
               </p>
             </div>
@@ -432,10 +436,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* Study Buffer Multiplier */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Study Session Buffer Multiplier
+              <label className="block text-xs font-medium text-[var(--text-secondary)]">
+                Study session buffer multiplier
               </label>
-              <span className="text-[11px] font-semibold text-brand-700 dark:text-brand-400">
+              <span className="text-xs font-mono tabular font-medium text-[var(--accent-ink)]">
                 {draft.bufferMultiplier}x ({formatBufferDelta(draft.bufferMultiplier)})
               </span>
             </div>
@@ -451,14 +455,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       setCustomBufferInput(String(opt.value));
                       setDraft({ ...draft, bufferMultiplier: opt.value });
                     }}
-                    className={`p-2 rounded-xl border text-center transition-all ${
+                    className={`p-2 rounded-lg border text-center transition-colors duration-150 ease-craft ${
                       selected
-                        ? 'border-brand-600 dark:border-brand-400 bg-brand-50 dark:bg-brand-900/35 text-brand-800 dark:text-brand-300'
-                        : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-300'
+                        ? 'border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--text-primary)]'
+                        : 'border-[var(--border-hairline)] bg-[var(--bg-page)] hover:border-[var(--border-strong)] text-[var(--text-secondary)]'
                     }`}
                   >
-                    <div className="text-sm font-bold">{opt.label}</div>
-                    <div className="text-[10px] opacity-75 leading-tight mt-0.5">
+                    <div className="text-xs font-mono tabular font-medium">{opt.label}</div>
+                    <div className="text-[11px] text-[var(--text-muted)] leading-tight mt-0.5">
                       {opt.hint}
                     </div>
                   </button>
@@ -471,25 +475,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   setCustomBufferOpen(true);
                   setCustomBufferInput(String(draft.bufferMultiplier));
                 }}
-                className={`p-2 rounded-xl border text-center transition-all ${
+                className={`p-2 rounded-lg border text-center transition-colors duration-150 ease-craft ${
                   customBufferOpen || !PRESET_BUFFER_VALUES.has(draft.bufferMultiplier)
-                    ? 'border-brand-600 dark:border-brand-400 bg-brand-50 dark:bg-brand-900/35 text-brand-800 dark:text-brand-300'
-                    : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-300'
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--text-primary)]'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-page)] hover:border-[var(--border-strong)] text-[var(--text-secondary)]'
                 }`}
               >
-                <div className="text-sm font-bold">Custom</div>
-                <div className="text-[10px] opacity-75 leading-tight mt-0.5">
+                <div className="text-xs font-medium">Custom</div>
+                <div className="text-[11px] font-mono tabular text-[var(--text-muted)] leading-tight mt-0.5">
                   0.25x–4.0x
                 </div>
               </button>
             </div>
 
             {customBufferOpen && (
-              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 space-y-2.5">
+              <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] p-3 space-y-2.5">
                 <div className="flex items-center justify-between gap-3">
                   <label
                     htmlFor="custom-buffer-input"
-                    className="text-xs font-medium text-slate-700 dark:text-slate-300"
+                    className="text-xs font-medium text-[var(--text-secondary)]"
                   >
                     Custom multiplier ({MIN_BUFFER_MULTIPLIER}x – {MAX_BUFFER_MULTIPLIER}x)
                   </label>
@@ -524,9 +528,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         setCustomBufferInput(String(normalized));
                         setDraft({ ...draft, bufferMultiplier: normalized });
                       }}
-                      className="w-20 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1 text-right text-xs font-mono font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                      className="w-20 h-8 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-right text-xs font-mono tabular font-medium text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
                     />
-                    <span className="text-xs font-semibold text-slate-500">x</span>
+                    <span className="text-xs font-mono text-[var(--text-muted)]">x</span>
                   </div>
                 </div>
 
@@ -542,13 +546,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     setCustomBufferInput(String(next));
                     setDraft({ ...draft, bufferMultiplier: next });
                   }}
-                  className="w-full accent-brand-500 cursor-pointer"
+                  className="w-full accent-[var(--accent)] cursor-pointer"
                 />
 
-                <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
+                <div className="flex items-center justify-between text-xs font-mono tabular text-[var(--text-muted)]">
                   <span>0.25x (Faster)</span>
                   <span>1.0x (Exact)</span>
-                  <span>4.0x (Max buffer)</span>
+                  <span>4.0x (Max)</span>
                 </div>
               </div>
             )}
@@ -556,43 +560,43 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {/* Focus & Timer Preferences */}
           <div className="space-y-2">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Focus &amp; Timer Preferences
+            <label className="block text-xs font-medium text-[var(--text-secondary)]">
+              Focus &amp; timer preferences
             </label>
             <div className="space-y-2">
-              <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 cursor-pointer">
+              <label className="flex items-start gap-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] p-3 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={draft.defaultFocusMode}
                   onChange={(e) =>
                     setDraft({ ...draft, defaultFocusMode: e.target.checked })
                   }
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-700 accent-brand-500"
+                  className="mt-0.5 h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--accent)]"
                 />
                 <div className="space-y-0.5">
-                  <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                    Default to Single-Task Focus Mode
+                  <div className="text-xs font-medium text-[var(--text-primary)]">
+                    Default to single-task focus mode
                   </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                  <p className="text-xs text-[var(--text-muted)] leading-snug">
                     Open assignments spotlighting one step at a time to reduce overwhelm.
                   </p>
                 </div>
               </label>
 
-              <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 cursor-pointer">
+              <label className="flex items-start gap-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] p-3 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={draft.timerSoundEnabled}
                   onChange={(e) =>
                     setDraft({ ...draft, timerSoundEnabled: e.target.checked })
                   }
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-700 accent-brand-500"
+                  className="mt-0.5 h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--accent)]"
                 />
                 <div className="space-y-0.5">
-                  <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                  <div className="text-xs font-medium text-[var(--text-primary)]">
                     Play gentle chime when subtask timer finishes
                   </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                  <p className="text-xs text-[var(--text-muted)] leading-snug">
                     Soft audio cue alongside the completion banner.
                   </p>
                 </div>
@@ -602,7 +606,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {/* Theme */}
           <div className="space-y-2">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <label className="block text-xs font-medium text-[var(--text-secondary)]">
               Theme
             </label>
             <div className="grid grid-cols-3 gap-2">
@@ -611,7 +615,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   { value: 'system', label: 'System', Icon: Monitor },
                   { value: 'light', label: 'Light', Icon: Sun },
                   { value: 'dark', label: 'Dark', Icon: Moon },
-                ] as Array<{ value: ThemeMode; label: string; Icon: React.FC<{ className?: string }> }>
+                ] as Array<{ value: ThemeMode; label: string; Icon: React.FC<{ className?: string; strokeWidth?: number }> }>
               ).map(({ value, label, Icon }) => {
                 const selected = draft.theme === value;
                 return (
@@ -619,13 +623,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     key={value}
                     type="button"
                     onClick={() => setDraft({ ...draft, theme: value })}
-                    className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border text-xs font-medium transition-all ${
+                    className={`flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg border text-xs font-medium transition-colors duration-150 ease-craft ${
                       selected
-                        ? 'border-brand-600 dark:border-brand-400 bg-brand-50 dark:bg-brand-900/35 text-brand-800 dark:text-brand-300'
-                        : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-300'
+                        ? 'border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent-ink)]'
+                        : 'border-[var(--border-hairline)] bg-[var(--bg-page)] hover:border-[var(--border-strong)] text-[var(--text-secondary)]'
                     }`}
                   >
-                    <Icon className="w-3.5 h-3.5" />
+                    <Icon className="w-4 h-4" strokeWidth={1.5} />
                     {label}
                   </button>
                 );
@@ -633,21 +637,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border-hairline)]">
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              className="h-9 px-3 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-raised)] transition-colors duration-150 ease-craft"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-brand-400 hover:bg-brand-500 text-slate-950 shadow-sm disabled:opacity-60 transition-colors"
+              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg text-xs font-medium bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] shadow-soft disabled:opacity-60 active:scale-[0.98] transition-colors duration-150 ease-craft"
             >
-              <Check className="w-3.5 h-3.5" />
-              {saving ? 'Saving...' : 'Save Settings'}
+              <Check className="w-4 h-4" strokeWidth={1.5} />
+              {saving ? 'Saving' : 'Save settings'}
             </button>
           </div>
         </form>

@@ -1,10 +1,12 @@
 import React from 'react';
 import {
   CheckCircle2,
+  ChevronLeft,
   Flame,
   ListTodo,
+  Loader2,
   SkipForward,
-  Sparkles,
+  Split,
   Zap,
 } from 'lucide-react';
 import type {
@@ -16,7 +18,10 @@ import type {
 } from '../types';
 import { formatMinutes, getDeadlineBadge } from '../utils/dateUtils';
 import { applyBufferMinutes } from '../utils/storage';
-import { groupSubtasksForDisplay } from '../utils/subtaskGrouping';
+import {
+  formatRuleIndex,
+  groupSubtasksForDisplay,
+} from '../utils/subtaskGrouping';
 import { MicroStepsPanel } from './MicroStepsPanel';
 import { SubtaskTimerWidget } from './SubtaskTimerWidget';
 
@@ -30,10 +35,16 @@ interface FocusSpotlightViewProps {
   generatingMicroForId: string | null;
   microStepErrorById: Record<string, string | null>;
   onDoneAndNext: (subtaskId: string) => void;
+  onPrevious: (subtaskId: string) => void;
   onSkip: (subtaskId: string) => void;
   onShowFullChecklist: () => void;
   onStartWarmUp: (subtask: Subtask) => void;
-  onStartTimer: (subtask: Subtask, mode?: TimerMode, warmUp?: boolean) => void;
+  onStartTimer: (
+    subtask: Subtask,
+    mode?: TimerMode,
+    warmUp?: boolean,
+    extraMinutes?: number,
+  ) => void;
   onPauseTimer: () => void;
   onResumeTimer: () => void;
   onResetTimer: () => void;
@@ -56,6 +67,7 @@ export const FocusSpotlightView: React.FC<FocusSpotlightViewProps> = ({
   generatingMicroForId,
   microStepErrorById,
   onDoneAndNext,
+  onPrevious,
   onSkip,
   onShowFullChecklist,
   onStartWarmUp,
@@ -78,28 +90,29 @@ export const FocusSpotlightView: React.FC<FocusSpotlightViewProps> = ({
   const deadlineBadge = getDeadlineBadge(assignment.deadline.isoDate);
 
   const displayGroups = groupSubtasksForDisplay(assignment.subtasks);
-  const stepLabel = activeSubtask
+  const rawStepLabel = activeSubtask
     ? displayGroups
         .flatMap((g) => g.items)
-        .find((i) => i.subtask.id === activeSubtask.id)?.stepLabel ?? 'Focus Step'
+        .find((i) => i.subtask.id === activeSubtask.id)?.stepLabel ?? 'Focus'
     : '';
+  const ruleIndex = rawStepLabel ? formatRuleIndex(rawStepLabel) : '';
 
   return (
     <div className="space-y-4 pb-6">
       {/* Parent Assignment Progress Context */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 shadow-soft space-y-2.5">
+      <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 shadow-soft space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-400 text-slate-950 text-[10px] font-bold uppercase tracking-wider">
-                <Zap className="w-2.5 h-2.5 fill-current" />
-                Focus Mode
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--accent-tint)] border border-[var(--accent-border)] text-[var(--accent-ink)] text-xs font-medium">
+                <Zap className="w-3.5 h-3.5" strokeWidth={1.5} />
+                Focus mode
               </span>
-              <span className="text-[11px] font-semibold text-brand-700 dark:text-brand-400">
+              <span className="text-xs font-mono tabular text-[var(--text-secondary)]">
                 {deadlineBadge.label}
               </span>
             </div>
-            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 mt-1 truncate">
+            <h2 className="text-sm font-medium text-[var(--text-primary)] mt-1.5 truncate">
               {assignment.assignmentTitle}
             </h2>
           </div>
@@ -107,61 +120,61 @@ export const FocusSpotlightView: React.FC<FocusSpotlightViewProps> = ({
           <button
             type="button"
             onClick={onShowFullChecklist}
-            className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:border-brand-500 text-[11px] font-semibold text-slate-700 dark:text-slate-200 transition-colors"
+            className="shrink-0 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] hover:bg-[var(--bg-raised)] text-xs font-medium text-[var(--text-primary)] transition-colors duration-150 ease-craft"
           >
-            <ListTodo className="w-3.5 h-3.5" />
-            Show Full Checklist
+            <ListTodo className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.5} />
+            Show full checklist
           </button>
         </div>
 
-        <div className="space-y-1">
-          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-xs font-mono tabular text-[var(--text-muted)]">
             <span>
               {completedCount}/{totalCount} tasks done · {remainingCount} left
             </span>
             <span>{progressPct}%</span>
           </div>
-          <div className="h-1.5 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+          <div className="h-1.5 w-full rounded-full bg-[var(--bg-raised)] overflow-hidden">
             <div
-              className="h-full rounded-full bg-brand-500 dark:bg-brand-400 transition-all duration-300"
+              className="h-full rounded-full bg-[var(--accent)]"
               style={{ width: `${progressPct}%` }}
             />
           </div>
         </div>
       </div>
 
-      {/* All Done Celebration or Active Step Spotlight */}
+      {/* All Done Card or Active Focus Card */}
       {!activeSubtask ? (
-        <div className="rounded-2xl border border-brand-500/40 bg-brand-50/70 dark:bg-emerald-950/30 p-6 text-center space-y-3">
-          <div className="mx-auto w-12 h-12 rounded-2xl bg-brand-400 text-slate-950 flex items-center justify-center shadow-sm">
-            <CheckCircle2 className="w-6 h-6" />
+        <div className="rounded-xl border border-[var(--accent-border)] bg-[var(--bg-surface)] p-6 text-center space-y-3 shadow-soft">
+          <div className="mx-auto w-11 h-11 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent-ink)] flex items-center justify-center">
+            <CheckCircle2 className="w-5 h-5" strokeWidth={1.5} />
           </div>
           <div className="space-y-1">
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-              Every step is complete!
+            <h3 className="text-base font-medium text-[var(--text-primary)]">
+              All steps complete
             </h3>
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              Nice work finishing <strong>{assignment.assignmentTitle}</strong>. Review your full checklist or export your work.
+            <p className="text-xs text-[var(--text-secondary)] max-w-xs mx-auto leading-relaxed">
+              Every task for {assignment.assignmentTitle} is checked off. Open the checklist to review or export.
             </p>
           </div>
           <button
             type="button"
             onClick={onShowFullChecklist}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-400 hover:bg-brand-500 text-slate-950 text-xs font-bold shadow-sm transition-colors"
+            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium shadow-soft transition-colors duration-150 ease-craft"
           >
-            <ListTodo className="w-4 h-4" />
-            Show Full Checklist
+            <ListTodo className="w-4 h-4" strokeWidth={1.5} />
+            Show full checklist
           </button>
         </div>
       ) : (
-        <div className="rounded-2xl border border-brand-500/45 dark:border-brand-400/35 bg-white dark:bg-slate-900 p-4 shadow-card space-y-4">
-          {/* Task Heading & Estimate */}
-          <div className="space-y-2">
+        <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 shadow-card space-y-4">
+          {/* Task Ruled-Index Heading & Estimate */}
+          <div className="border-l-2 border-[var(--accent)] pl-3 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="px-2 py-0.5 rounded-md bg-brand-100 dark:bg-brand-900/45 text-brand-800 dark:text-brand-300 text-[10px] font-bold uppercase tracking-wider">
-                {stepLabel}
+              <span className="font-mono tabular text-xs font-medium text-[var(--accent-ink)]">
+                Step {ruleIndex}
               </span>
-              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              <span className="text-xs font-mono tabular text-[var(--text-muted)]">
                 Est.{' '}
                 {formatMinutes(
                   applyBufferMinutes(
@@ -172,12 +185,12 @@ export const FocusSpotlightView: React.FC<FocusSpotlightViewProps> = ({
               </span>
             </div>
 
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 leading-snug">
+            <h3 className="text-base font-medium text-[var(--text-primary)] leading-snug">
               {activeSubtask.title}
             </h3>
 
             {activeSubtask.description && (
-              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
                 {activeSubtask.description}
               </p>
             )}
@@ -188,28 +201,28 @@ export const FocusSpotlightView: React.FC<FocusSpotlightViewProps> = ({
             <button
               type="button"
               onClick={() => onStartWarmUp(activeSubtask)}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-amber-300 dark:border-amber-700/60 bg-amber-50/85 dark:bg-amber-950/35 hover:bg-amber-100 dark:hover:bg-amber-950/60 text-amber-900 dark:text-amber-200 text-xs font-semibold transition-colors"
-              title="Start a low-pressure 5-minute sprint just to get rolling"
+              className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg border border-[var(--warning-border)] bg-[var(--warning-tint)] hover:opacity-90 text-[var(--warning)] text-xs font-medium active:scale-[0.98] transition-[transform,opacity] duration-150 ease-craft"
+              title="Start a low-pressure 5-minute sprint to get rolling"
             >
-              <Flame className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-              5-Minute Warm-Up
+              <Flame className="w-4 h-4" strokeWidth={1.5} />
+              5-minute warm-up
             </button>
 
             <button
               type="button"
               disabled={generatingMicroForId === activeSubtask.id}
               onClick={() => onGenerateMicroSteps(activeSubtask.id)}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-brand-500/40 dark:border-brand-400/35 bg-brand-50/80 dark:bg-brand-900/30 hover:bg-brand-100 dark:hover:bg-brand-900/50 disabled:opacity-50 text-brand-800 dark:text-brand-300 text-xs font-semibold transition-colors"
-              title="Split this task into tiny 5-15 minute micro-steps"
+              className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] hover:bg-[var(--bg-raised)] hover:border-[var(--border-strong)] disabled:opacity-50 text-[var(--text-primary)] text-xs font-medium active:scale-[0.98] transition-colors duration-150 ease-craft"
+              title="Split this task into concrete 5-15 minute micro-steps"
             >
-              <Sparkles
-                className={`w-3.5 h-3.5 ${
-                  generatingMicroForId === activeSubtask.id ? 'animate-spin' : ''
-                }`}
-              />
+              {generatingMicroForId === activeSubtask.id ? (
+                <Loader2 className="w-4 h-4 animate-spin text-[var(--accent-ink)]" strokeWidth={1.5} />
+              ) : (
+                <Split className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.5} />
+              )}
               {generatingMicroForId === activeSubtask.id
-                ? 'Splitting...'
-                : 'Break Into Micro-Steps'}
+                ? 'Splitting'
+                : 'Break into micro-steps'}
             </button>
           </div>
 
@@ -222,7 +235,9 @@ export const FocusSpotlightView: React.FC<FocusSpotlightViewProps> = ({
               activeSubtask.estimatedMinutes,
               bufferMultiplier,
             )}
-            onStart={(mode, warmUp) => onStartTimer(activeSubtask, mode, warmUp)}
+            onStart={(mode, warmUp, extraMin) =>
+              onStartTimer(activeSubtask, mode, warmUp, extraMin)
+            }
             onPause={onPauseTimer}
             onResume={onResumeTimer}
             onReset={onResetTimer}
@@ -250,29 +265,45 @@ export const FocusSpotlightView: React.FC<FocusSpotlightViewProps> = ({
           />
 
           {/* Primary Low-Friction Controls */}
-          <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-2 pt-3 border-t border-[var(--border-hairline)]">
+            <button
+              type="button"
+              disabled={remainingCount <= 1}
+              onClick={() => onPrevious(activeSubtask.id)}
+              className="inline-flex items-center justify-center gap-1 h-9 px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] hover:bg-[var(--bg-raised)] hover:border-[var(--border-strong)] disabled:opacity-40 text-[var(--text-primary)] text-xs font-medium active:scale-[0.98] transition-colors duration-150 ease-craft"
+              aria-label="Previous task"
+              title={
+                remainingCount <= 1
+                  ? 'Only one step remaining'
+                  : 'Go back to the previous pending step'
+              }
+            >
+              <ChevronLeft className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.5} />
+              Prev
+            </button>
+
             <button
               type="button"
               onClick={() => onDoneAndNext(activeSubtask.id)}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-400 hover:bg-brand-500 text-slate-950 text-xs font-bold shadow-sm transition-colors"
+              className="flex-1 inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium shadow-soft active:scale-[0.98] transition-colors duration-150 ease-craft"
             >
-              <CheckCircle2 className="w-4 h-4" />
-              Done &amp; Next Step
+              <CheckCircle2 className="w-4 h-4" strokeWidth={1.5} />
+              Done &amp; next step
             </button>
 
             <button
               type="button"
               disabled={remainingCount <= 1}
               onClick={() => onSkip(activeSubtask.id)}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 hover:border-brand-500 disabled:opacity-40 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors"
+              className="inline-flex items-center justify-center gap-1 h-9 px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] hover:bg-[var(--bg-raised)] hover:border-[var(--border-strong)] disabled:opacity-40 text-[var(--text-primary)] text-xs font-medium active:scale-[0.98] transition-colors duration-150 ease-craft"
               title={
                 remainingCount <= 1
-                  ? 'Only one step left!'
+                  ? 'Only one step remaining'
                   : 'Cycle to another pending step'
               }
             >
-              <SkipForward className="w-3.5 h-3.5" />
-              Skip for Now
+              <SkipForward className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.5} />
+              Skip
             </button>
           </div>
         </div>
