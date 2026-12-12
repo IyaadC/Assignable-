@@ -16,6 +16,8 @@ import {
   formatActualTimeSpent,
   formatTimerClock,
 } from '../utils/timerUtils';
+import { SegmentedTabs } from './ui/SegmentedTabs';
+import { TimerDisplay, TimerIcon, TimerRoot } from './ui/TimerPrimitives';
 
 interface SubtaskTimerWidgetProps {
   subtask: Subtask;
@@ -86,6 +88,18 @@ export const SubtaskTimerWidget: React.FC<SubtaskTimerWidgetProps> = ({
   const totalActualSeconds =
     (subtask.actualSeconds ?? 0) + (snap ? snap.unflushedElapsedSeconds : 0);
 
+  // Circular ring sweeps down remaining time in countdown mode, or elapsed vs budget in stopwatch
+  const ringRatio = snap
+    ? mode === 'countdown'
+      ? Math.max(0, 1 - snap.progressRatio)
+      : snap.progressRatio
+    : mode === 'countdown'
+      ? 1
+      : 0;
+  const ringRadius = 15;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference * (1 - Math.min(1, Math.max(0, ringRatio)));
+
   const handleModeToggle = (nextMode: TimerMode) => {
     setPreferredMode(nextMode);
     if (isThisTask) {
@@ -104,10 +118,10 @@ export const SubtaskTimerWidget: React.FC<SubtaskTimerWidgetProps> = ({
 
   return (
     <div
-      className={`rounded-xl border p-3 space-y-3 transition-colors duration-150 ease-craft ${
+      className={`rounded-xl border p-3.5 space-y-3 transition-colors duration-150 ease-craft ${
         isFinished || isRunning
           ? 'border-[var(--accent-border)] bg-[var(--accent-tint)]'
-          : 'border-[var(--border-hairline)] bg-[var(--bg-page)]'
+          : 'surface-card'
       }`}
     >
       {/* Top Row: Label + Mode + Dismiss */}
@@ -124,22 +138,18 @@ export const SubtaskTimerWidget: React.FC<SubtaskTimerWidgetProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-0.5 text-xs">
-            {(['countdown', 'stopwatch'] as TimerMode[]).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => handleModeToggle(m)}
-                className={`px-2 py-0.5 rounded text-xs font-medium transition-colors duration-150 ease-craft ${
-                  mode === m
-                    ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {m === 'countdown' ? 'Timer' : 'Stopwatch'}
-              </button>
-            ))}
-          </div>
+          <SegmentedTabs<TimerMode>
+            value={mode}
+            onValueChange={handleModeToggle}
+            size="xs"
+            surface="page"
+            tone="accent"
+            ariaLabel="Timer mode"
+            options={[
+              { value: 'countdown', label: 'Timer' },
+              { value: 'stopwatch', label: 'Stopwatch' },
+            ]}
+          />
 
           {onDismiss && !isRunning && (
             <button
@@ -154,17 +164,59 @@ export const SubtaskTimerWidget: React.FC<SubtaskTimerWidgetProps> = ({
         </div>
       </div>
 
-      {/* Clock + Controls */}
+      {/* Progress Ring + Clock + Controls */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-baseline gap-3">
-          <span className="text-2xl font-mono tabular font-medium tracking-tight text-[var(--text-primary)]">
-            {formatTimerClock(displaySeconds)}
-          </span>
-          <span className="inline-flex items-center gap-1.5 text-xs font-mono tabular text-[var(--text-muted)]">
-            <Clock className="w-3.5 h-3.5" strokeWidth={1.5} />
-            Spent {formatActualTimeSpent(totalActualSeconds)} / Est{' '}
-            {formatMinutes(bufferedMinutes + preStartExtraMin)}
-          </span>
+        <div className="flex items-center gap-3">
+          <svg
+            className="w-9 h-9 -rotate-90 shrink-0"
+            viewBox="0 0 36 36"
+            aria-hidden="true"
+          >
+            <circle
+              cx="18"
+              cy="18"
+              r={ringRadius}
+              fill="none"
+              stroke="var(--border-hairline)"
+              strokeWidth="2.5"
+            />
+            <circle
+              cx="18"
+              cy="18"
+              r={ringRadius}
+              fill="none"
+              stroke={isFinished ? 'var(--positive)' : 'var(--accent)'}
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeDasharray={ringCircumference}
+              strokeDashoffset={ringOffset}
+            />
+          </svg>
+
+          <div className="space-y-1.5">
+            <TimerRoot
+              variant={
+                isFinished ? 'positive' : isRunning ? 'active' : 'default'
+              }
+              size="md"
+            >
+              <TimerIcon size="sm" running={isRunning} />
+              <TimerDisplay
+                size="md"
+                time={formatTimerClock(displaySeconds)}
+                label={
+                  mode === 'countdown' ? 'Time remaining' : 'Time elapsed'
+                }
+              />
+            </TimerRoot>
+            <div className="flex items-center gap-1.5 text-xs font-mono tabular text-[var(--text-muted)] pl-0.5">
+              <Clock className="w-3 h-3 shrink-0" strokeWidth={1.5} />
+              <span>
+                Spent {formatActualTimeSpent(totalActualSeconds)} / Est{' '}
+                {formatMinutes(bufferedMinutes + preStartExtraMin)}
+              </span>
+            </div>
+          </div>
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -172,7 +224,7 @@ export const SubtaskTimerWidget: React.FC<SubtaskTimerWidgetProps> = ({
             <button
               type="button"
               onClick={() => onStart(mode, false, preStartExtraMin)}
-              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium shadow-soft active:scale-[0.98] transition-colors duration-150 ease-craft"
+              className="btn-primary inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium active:scale-[0.98] transition-colors duration-150 ease-craft"
             >
               <Play className="w-3.5 h-3.5" strokeWidth={1.5} />
               Start
@@ -190,7 +242,7 @@ export const SubtaskTimerWidget: React.FC<SubtaskTimerWidgetProps> = ({
             <button
               type="button"
               onClick={onResume}
-              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium shadow-soft active:scale-[0.98] transition-colors duration-150 ease-craft"
+              className="btn-primary inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium active:scale-[0.98] transition-colors duration-150 ease-craft"
             >
               <Play className="w-3.5 h-3.5" strokeWidth={1.5} />
               {isFinished ? 'Restart' : 'Resume'}
@@ -222,7 +274,7 @@ export const SubtaskTimerWidget: React.FC<SubtaskTimerWidgetProps> = ({
       </div>
 
       {isFinished && (
-        <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--accent-ink)]">
+        <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--positive)]">
           <CheckCircle2 className="w-4 h-4 shrink-0" strokeWidth={1.5} />
           Time is up. Mark this step done, resume, or add 5 minutes.
         </div>

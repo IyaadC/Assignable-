@@ -32,7 +32,7 @@ import type { ExtensionMessage, SnipRect } from '../types';
       user-select: none;
       -webkit-user-select: none;
       overflow: hidden;
-      background: rgba(22, 21, 19, 0.44);
+      background: rgba(15, 18, 25, 0.45);
       transition: background 150ms cubic-bezier(0.22, 1, 0.36, 1);
     }
 
@@ -43,9 +43,9 @@ import type { ExtensionMessage, SnipRect } from '../types';
     .selection-box {
       position: fixed;
       display: none;
-      border: 2px solid #52a875;
+      border: 2px solid #4f77ff;
       border-radius: 6px;
-      box-shadow: 0 0 0 99999px rgba(22, 21, 19, 0.52), 0 0 0 1px rgba(253, 251, 247, 0.25) inset;
+      box-shadow: 0 0 0 99999px rgba(15, 18, 25, 0.54), 0 0 0 1px rgba(241, 244, 249, 0.25) inset;
       pointer-events: none;
     }
 
@@ -59,16 +59,16 @@ import type { ExtensionMessage, SnipRect } from '../types';
       bottom: -28px;
       padding: 2px 8px;
       border-radius: 4px;
-      background: #1c1a18;
-      border: 1px solid rgba(239, 233, 222, 0.14);
-      color: #efe9de;
+      background: #1a1f2b;
+      border: 1px solid rgba(241, 244, 249, 0.14);
+      color: #f1f4f9;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-variant-numeric: tabular-nums;
       font-size: 11px;
       font-weight: 500;
       line-height: 16px;
       white-space: nowrap;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
     }
 
     .banner {
@@ -81,11 +81,11 @@ import type { ExtensionMessage, SnipRect } from '../types';
       gap: 10px;
       padding: 8px 14px;
       border-radius: 10px;
-      background: #1c1a18;
-      color: #efe9de;
-      border: 1px solid rgba(239, 233, 222, 0.14);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
-      font-family: 'SF Pro Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: #1a1f2b;
+      color: #f1f4f9;
+      border: 1px solid rgba(241, 244, 249, 0.14);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+      font-family: 'IBM Plex Sans', 'SF Pro Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
       font-size: 12px;
       font-weight: 500;
       pointer-events: none;
@@ -95,15 +95,15 @@ import type { ExtensionMessage, SnipRect } from '../types';
       width: 8px;
       height: 8px;
       border-radius: 9999px;
-      background: #52a875;
+      background: #4f77ff;
     }
 
     .kbd {
       padding: 1px 6px;
       border-radius: 4px;
-      background: #262421;
-      border: 1px solid rgba(239, 233, 222, 0.14);
-      color: #aaa398;
+      background: #222836;
+      border: 1px solid rgba(241, 244, 249, 0.14);
+      color: #a5b0c2;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-size: 11px;
       font-weight: 500;

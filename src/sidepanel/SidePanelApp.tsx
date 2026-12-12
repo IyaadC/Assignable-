@@ -1135,7 +1135,7 @@ export const SidePanelApp: React.FC = () => {
             type="button"
             disabled={isAnalyzing || activeTab?.isRestricted}
             onClick={() => void handleStartSnip()}
-            className="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-[var(--accent-fg)] text-xs font-medium shadow-soft active:scale-[0.98] transition-colors duration-150 ease-craft"
+            className="btn-primary inline-flex items-center justify-center gap-1.5 h-9 px-2.5 rounded-lg disabled:opacity-45 text-xs font-medium active:scale-[0.98] transition-colors duration-150 ease-craft"
             title={
               activeTab?.isRestricted
                 ? 'Snipping unavailable on browser internal pages'
@@ -1150,7 +1150,7 @@ export const SidePanelApp: React.FC = () => {
             type="button"
             disabled={isAnalyzing || activeTab?.isRestricted}
             onClick={() => void handleCaptureTab()}
-            className="inline-flex items-center justify-center gap-1.5 h-9 px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-raised)] hover:border-[var(--border-strong)] disabled:opacity-45 text-[var(--text-primary)] text-xs font-medium active:scale-[0.98] transition-colors duration-150 ease-craft"
+            className="surface-card inline-flex items-center justify-center gap-1.5 h-9 px-2.5 rounded-lg hover:bg-[var(--bg-raised)] hover:border-[var(--border-strong)] disabled:opacity-45 text-[var(--text-primary)] text-xs font-medium active:scale-[0.98] transition-colors duration-150 ease-craft"
             title="Capture visible browser viewport"
           >
             <Camera className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.5} />
@@ -1168,7 +1168,7 @@ export const SidePanelApp: React.FC = () => {
             className={`inline-flex items-center justify-center gap-1.5 h-9 px-2.5 rounded-lg border text-xs font-medium active:scale-[0.98] transition-colors duration-150 ease-craft ${
               showDocDropzone
                 ? 'border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent-ink)]'
-                : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-raised)] hover:border-[var(--border-strong)] text-[var(--text-primary)]'
+                : 'surface-card hover:bg-[var(--bg-raised)] hover:border-[var(--border-strong)] text-[var(--text-primary)]'
             }`}
           >
             <FileUp className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.5} />
@@ -1192,18 +1192,28 @@ export const SidePanelApp: React.FC = () => {
               <Layers className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.5} />
               <span>Multi-Shot Stitcher</span>
             </span>
-            <span
-              className={`px-2 py-0.5 rounded font-mono tabular text-xs font-medium ${
-                multiCaptureMode || queuedShots.length > 0
-                  ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                  : 'bg-[var(--bg-raised)] text-[var(--text-muted)]'
-              }`}
-            >
-              {queuedShots.length > 0
-                ? `${queuedShots.length} queued`
-                : multiCaptureMode
-                  ? 'On'
-                  : 'Off'}
+            <span className="inline-flex items-center gap-2">
+              {queuedShots.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] font-mono tabular text-[11px] font-medium">
+                  {queuedShots.length} queued
+                </span>
+              )}
+              <span
+                aria-hidden="true"
+                className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors duration-150 ease-craft ${
+                  multiCaptureMode || queuedShots.length > 0
+                    ? 'bg-[var(--accent)]'
+                    : 'bg-[var(--bg-raised)] border border-[var(--border-strong)]'
+                }`}
+              >
+                <span
+                  className={`inline-block h-3 w-3 rounded-full bg-white shadow-soft transition-transform duration-150 ease-craft ${
+                    multiCaptureMode || queuedShots.length > 0
+                      ? 'translate-x-3.5'
+                      : 'translate-x-0.5'
+                  }`}
+                />
+              </span>
             </span>
           </button>
         </div>
@@ -1456,9 +1466,9 @@ export const SidePanelApp: React.FC = () => {
             !showDocDropzone &&
             !stagedDoc &&
             !showMultiTray ? (
-              <div className="rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)] p-6 text-center space-y-3">
-                <div className="mx-auto w-10 h-10 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-raised)] flex items-center justify-center text-[var(--text-secondary)]">
-                  <Crop className="w-4 h-4" strokeWidth={1.5} />
+              <div className="surface-card rounded-xl p-6 text-center space-y-3.5">
+                <div className="mx-auto w-11 h-11 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] flex items-center justify-center text-[var(--accent-ink)]">
+                  <Crop className="w-5 h-5" strokeWidth={1.5} />
                 </div>
                 <div className="space-y-1">
                   <h3 className="text-sm font-medium text-[var(--text-primary)]">
@@ -1473,7 +1483,7 @@ export const SidePanelApp: React.FC = () => {
                     type="button"
                     disabled={activeTab?.isRestricted}
                     onClick={() => void handleStartSnip()}
-                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-[var(--accent-fg)] text-xs font-medium shadow-soft active:scale-[0.98] transition-colors duration-150 ease-craft"
+                    className="btn-primary inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg disabled:opacity-45 text-xs font-medium active:scale-[0.98] transition-colors duration-150 ease-craft"
                   >
                     <Crop className="w-4 h-4" strokeWidth={1.5} />
                     Snip prompt
@@ -1481,7 +1491,7 @@ export const SidePanelApp: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setShowDocDropzone(true)}
-                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] hover:bg-[var(--bg-raised)] text-xs font-medium text-[var(--text-primary)] active:scale-[0.98] transition-colors duration-150 ease-craft"
+                    className="surface-card inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg hover:bg-[var(--bg-raised)] text-xs font-medium text-[var(--text-primary)] active:scale-[0.98] transition-colors duration-150 ease-craft"
                   >
                     <FileUp className="w-4 h-4 text-[var(--text-secondary)]" strokeWidth={1.5} />
                     PDF / Word

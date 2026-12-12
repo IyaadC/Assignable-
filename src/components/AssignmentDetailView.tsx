@@ -51,6 +51,7 @@ import { DeadlinePickerPopover } from './DeadlinePickerPopover';
 import { FocusSpotlightView } from './FocusSpotlightView';
 import { MicroStepsPanel } from './MicroStepsPanel';
 import { SubtaskTimerWidget } from './SubtaskTimerWidget';
+import { SegmentedTabs } from './ui/SegmentedTabs';
 
 interface AssignmentDetailViewProps {
   assignment: Assignment;
@@ -312,42 +313,37 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
 
         <div className="flex items-center gap-1.5">
           {/* Focus Mode Toggle */}
-          <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-0.5">
-            <button
-              type="button"
-              onClick={() => setFocusMode(false)}
-              className={`inline-flex items-center gap-1 h-7 px-2 rounded-md text-xs font-medium transition-colors duration-150 ease-craft ${
-                !focusMode
-                  ? 'bg-[var(--bg-raised)] text-[var(--text-primary)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <ListTodo className="w-3.5 h-3.5" strokeWidth={1.5} />
-              List
-            </button>
-            <button
-              type="button"
-              onClick={() => setFocusMode(true)}
-              className={`inline-flex items-center gap-1 h-7 px-2 rounded-md text-xs font-medium transition-colors duration-150 ease-craft ${
-                focusMode
-                  ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <Zap className="w-3.5 h-3.5" strokeWidth={1.5} />
-              Focus
-            </button>
-          </div>
+          <SegmentedTabs<'list' | 'focus'>
+            value={focusMode ? 'focus' : 'list'}
+            onValueChange={(next) => setFocusMode(next === 'focus')}
+            size="sm"
+            surface="surface"
+            ariaLabel="Assignment view mode"
+            options={[
+              {
+                value: 'list',
+                label: 'List',
+                icon: ListTodo,
+                activeTone: 'surface',
+              },
+              {
+                value: 'focus',
+                label: 'Focus',
+                icon: Zap,
+                activeTone: 'accent',
+              },
+            ]}
+          />
 
           <button
             type="button"
             onClick={handleCopyMarkdown}
-            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-raised)] text-xs font-medium text-[var(--text-primary)] active:scale-[0.98] transition-colors duration-150 ease-craft"
+            className="surface-card inline-flex items-center gap-1 h-8 px-2.5 rounded-lg hover:bg-[var(--bg-raised)] text-xs font-medium text-[var(--text-primary)] active:scale-[0.98] transition-colors duration-150 ease-craft"
             title="Copy checklist as Markdown for Notion or Obsidian"
           >
             {copiedMarkdown ? (
               <>
-                <Check className="w-3.5 h-3.5 text-[var(--accent-ink)]" strokeWidth={1.5} />
+                <Check className="w-3.5 h-3.5 text-[var(--positive)]" strokeWidth={1.5} />
                 Copied
               </>
             ) : (
@@ -361,7 +357,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
           <button
             type="button"
             onClick={handleDownloadIcs}
-            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-xs font-medium text-[var(--accent-fg)] shadow-soft active:scale-[0.98] transition-colors duration-150 ease-craft"
+            className="btn-primary inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-medium active:scale-[0.98] transition-colors duration-150 ease-craft"
             title="Download .ics calendar file with deadline and study blocks"
           >
             <CalendarPlus className="w-3.5 h-3.5" strokeWidth={1.5} />
@@ -400,7 +396,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
       ) : (
         <>
           {/* Editable Title, Course & Deadline */}
-          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 shadow-soft space-y-3">
+          <div className="surface-card rounded-xl p-4 space-y-3">
             <div className="space-y-1.5">
               <input
                 type="text"
@@ -465,7 +461,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
           </div>
 
           {/* Moment 1: Assignment Time Ledger & Progress */}
-          <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 shadow-soft space-y-3">
+          <div className="surface-card rounded-xl p-4 space-y-3">
             {assignment.summary && (
               <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
                 {assignment.summary}
@@ -505,8 +501,11 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
               </div>
               <div className="h-1.5 w-full rounded-full bg-[var(--bg-raised)] overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-[var(--accent)]"
-                  style={{ width: `${progressPct}%` }}
+                  className="h-full rounded-full"
+                  style={{
+                    width: `${progressPct}%`,
+                    backgroundColor: progressPct === 100 ? 'var(--positive)' : 'var(--accent)',
+                  }}
                 />
               </div>
             </div>
@@ -610,7 +609,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                   </button>
                   <button
                     type="submit"
-                    className="h-8 px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-xs font-medium text-[var(--accent-fg)]"
+                    className="btn-primary h-8 px-3 rounded-lg text-xs font-medium"
                   >
                     Add
                   </button>
@@ -639,7 +638,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                     ? 'border-[var(--border-hairline)] bg-[var(--bg-page)]'
                     : isTintedTone
                       ? 'border-[var(--border-hairline)] bg-[var(--bg-subtle)] shadow-soft'
-                      : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-soft';
+                      : 'surface-card';
 
                   return (
                     <div

@@ -66,6 +66,9 @@ export const AssignmentCard: React.FC<AssignmentCardProps> = ({
           : Camera;
 
   const fallbackSourceLabel = SOURCE_LABELS[assignment.sourceType] ?? assignment.sourceType;
+  const ringRadius = 11;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference - (progressPct / 100) * ringCircumference;
 
   return (
     <div
@@ -78,10 +81,10 @@ export const AssignmentCard: React.FC<AssignmentCardProps> = ({
           onSelect(assignment.id);
         }
       }}
-      className="group relative rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 shadow-soft hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] transition-colors duration-150 ease-craft cursor-pointer"
+      className="group relative surface-card rounded-xl p-3.5 hover:border-[var(--accent-border)] hover:shadow-card transition-[border-color,box-shadow] duration-150 ease-craft cursor-pointer"
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 flex-1 space-y-1.5">
+      <div className="flex items-start justify-between gap-2.5">
+        <div className="min-w-0 flex-1 space-y-2">
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[var(--bg-raised)] text-xs text-[var(--text-secondary)]">
               <SourceIcon className="w-3.5 h-3.5 text-[var(--text-muted)]" strokeWidth={1.5} />
@@ -89,7 +92,9 @@ export const AssignmentCard: React.FC<AssignmentCardProps> = ({
             </span>
             <span
               className={`inline-flex items-center px-2 py-0.5 rounded-md border text-xs font-medium tabular ${
-                BADGE_CLASSES[badge.tone]
+                progressPct === 100
+                  ? 'border-[var(--positive-border)] bg-[var(--positive-tint)] text-[var(--positive)]'
+                  : BADGE_CLASSES[badge.tone]
               }`}
             >
               {progressPct === 100 ? 'Completed' : badge.label}
@@ -101,7 +106,38 @@ export const AssignmentCard: React.FC<AssignmentCardProps> = ({
           </h3>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1 shrink-0 pt-0.5">
+          {/* Compact circular progress indicator */}
+          <div
+            className="relative w-7 h-7 flex items-center justify-center shrink-0"
+            title={`${progressPct}% complete`}
+          >
+            <svg className="w-7 h-7 -rotate-90" viewBox="0 0 28 28" aria-hidden="true">
+              <circle
+                cx="14"
+                cy="14"
+                r={ringRadius}
+                fill="none"
+                stroke="var(--border-hairline)"
+                strokeWidth="2.5"
+              />
+              <circle
+                cx="14"
+                cy="14"
+                r={ringRadius}
+                fill="none"
+                stroke={progressPct === 100 ? 'var(--positive)' : 'var(--accent)'}
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeDasharray={ringCircumference}
+                strokeDashoffset={ringOffset}
+              />
+            </svg>
+            <span className="absolute text-[9px] font-mono tabular font-medium text-[var(--text-secondary)]">
+              {completedCount}
+            </span>
+          </div>
+
           <button
             type="button"
             onClick={(e) => {
@@ -112,23 +148,25 @@ export const AssignmentCard: React.FC<AssignmentCardProps> = ({
             aria-label={`Delete ${assignment.assignmentTitle}`}
             title="Delete assignment"
           >
-            <Trash2 className="w-4 h-4" strokeWidth={1.5} />
+            <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
           </button>
+
           <ChevronRight
-            className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--text-primary)] transition-colors duration-150 ease-craft"
+            className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--accent-ink)] transition-colors duration-150 ease-craft"
             strokeWidth={1.5}
           />
         </div>
       </div>
 
-      {/* Progress & Remaining Time */}
-      <div className="mt-3 space-y-2">
+      {/* Footer Meta & Linear Progress Track */}
+      <div className="mt-3 pt-2.5 border-t border-[var(--border-hairline)] space-y-2">
         <div className="flex items-center justify-between text-xs text-[var(--text-muted)] tabular">
           <span className="inline-flex items-center gap-1.5">
             <CheckCircle2 className="w-3.5 h-3.5 text-[var(--text-secondary)]" strokeWidth={1.5} />
-            <span>
-              <span className="font-mono">{completedCount}/{totalCount}</span> tasks
+            <span className="font-mono">
+              {completedCount}/{totalCount}
             </span>
+            <span>tasks</span>
           </span>
           <span className="inline-flex items-center gap-1.5 font-mono">
             <Clock className="w-3.5 h-3.5 text-[var(--text-muted)]" strokeWidth={1.5} />
@@ -136,10 +174,13 @@ export const AssignmentCard: React.FC<AssignmentCardProps> = ({
           </span>
         </div>
 
-        <div className="h-1.5 w-full rounded-full bg-[var(--bg-raised)] overflow-hidden">
+        <div className="h-1 w-full rounded-full bg-[var(--bg-raised)] overflow-hidden">
           <div
-            className="h-full rounded-full bg-[var(--accent)]"
-            style={{ width: `${progressPct}%` }}
+            className="h-full rounded-full"
+            style={{
+              width: `${progressPct}%`,
+              backgroundColor: progressPct === 100 ? 'var(--positive)' : 'var(--accent)',
+            }}
           />
         </div>
       </div>

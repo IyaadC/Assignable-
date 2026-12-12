@@ -14,6 +14,7 @@ import {
   getLocalDateTimeParts,
   type LocalDateTimeParts,
 } from '../utils/dateUtils';
+import { SegmentedTabs } from './ui/SegmentedTabs';
 
 interface DeadlinePickerPopoverProps {
   isoDate: string | null;
@@ -309,27 +310,20 @@ export const DeadlinePickerPopover: React.FC<DeadlinePickerPopoverProps> = ({
                       ))}
                     </select>
 
-                    <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] p-0.5">
-                      {(['AM', 'PM'] as const).map((period) => {
-                        const active = period === 'PM' ? isPm : !isPm;
-                        return (
-                          <button
-                            key={period}
-                            type="button"
-                            onClick={() =>
-                              setHour12AndMeridiem(hour12, period === 'PM')
-                            }
-                            className={`px-2 py-1 rounded text-xs font-medium transition-colors duration-150 ease-craft ${
-                              active
-                                ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                            }`}
-                          >
-                            {period}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <SegmentedTabs<'AM' | 'PM'>
+                      value={isPm ? 'PM' : 'AM'}
+                      onValueChange={(period) =>
+                        setHour12AndMeridiem(hour12, period === 'PM')
+                      }
+                      size="xs"
+                      surface="page"
+                      tone="accent"
+                      ariaLabel="AM or PM"
+                      options={[
+                        { value: 'AM', label: 'AM' },
+                        { value: 'PM', label: 'PM' },
+                      ]}
+                    />
                   </div>
                 </div>
 
@@ -386,7 +380,7 @@ export const DeadlinePickerPopover: React.FC<DeadlinePickerPopoverProps> = ({
                 <button
                   type="button"
                   onClick={handleApply}
-                  className="inline-flex items-center gap-1 h-8 px-3.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium shadow-soft active:scale-[0.98] transition-colors duration-150 ease-craft"
+                  className="btn-primary inline-flex items-center gap-1 h-8 px-3.5 rounded-lg text-xs font-medium active:scale-[0.98] transition-colors duration-150 ease-craft"
                 >
                   <Check className="w-4 h-4" strokeWidth={1.5} />
                   Apply

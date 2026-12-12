@@ -13,7 +13,7 @@ export const LoadingSkeleton: React.FC<LoadingSkeletonProps> = ({
   onCancel,
 }) => {
   return (
-    <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 shadow-soft space-y-4">
+    <div className="surface-card rounded-xl p-4 shadow-card space-y-4">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0 flex-1">
           <div className="w-9 h-9 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-tint)] flex items-center justify-center text-[var(--accent-ink)] shrink-0">
@@ -23,7 +23,7 @@ export const LoadingSkeleton: React.FC<LoadingSkeletonProps> = ({
             <p className="text-sm font-medium text-[var(--text-primary)]">
               Analyzing assignment
             </p>
-            <p className="text-xs text-[var(--accent-ink)] truncate">
+            <p className="text-xs text-[var(--accent-ink)] truncate mt-0.5">
               {stageLabel}
             </p>
           </div>
@@ -47,7 +47,7 @@ export const LoadingSkeleton: React.FC<LoadingSkeletonProps> = ({
           <img
             src={previewImageUrl}
             alt="Captured assignment preview"
-            className="w-full h-full object-cover opacity-85"
+            className="w-full h-full object-cover opacity-90"
           />
         </div>
       )}

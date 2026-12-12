@@ -191,7 +191,7 @@ export const DocumentSelectorCard: React.FC<DocumentSelectorCardProps> = ({
           type="button"
           disabled={selectedPages.length === 0}
           onClick={() => onAnalyzeSelected(selectedPages)}
-          className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-[var(--accent-fg)] text-xs font-medium shadow-soft active:scale-[0.98] transition-colors duration-150 ease-craft"
+          className="btn-primary inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg disabled:opacity-45 text-xs font-medium active:scale-[0.98] transition-colors duration-150 ease-craft"
         >
           Analyze {selectedPages.length}{' '}
           {selectedPages.length === 1 ? unitLabel.toLowerCase() : `${unitLabel.toLowerCase()}s`}

@@ -27,3 +27,6 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Local design checklist (not committed to GitHub)
+21ST_UI_CHECKLIST.md

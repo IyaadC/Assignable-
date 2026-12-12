@@ -648,7 +648,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg text-xs font-medium bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] shadow-soft disabled:opacity-60 active:scale-[0.98] transition-colors duration-150 ease-craft"
+              className="btn-primary inline-flex items-center gap-1.5 h-9 px-4 rounded-lg text-xs font-medium disabled:opacity-60 active:scale-[0.98] transition-colors duration-150 ease-craft"
             >
               <Check className="w-4 h-4" strokeWidth={1.5} />
               {saving ? 'Saving' : 'Save settings'}

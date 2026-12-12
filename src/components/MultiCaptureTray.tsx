@@ -207,7 +207,7 @@ export const MultiCaptureTray: React.FC<MultiCaptureTrayProps> = ({
         <button
           type="button"
           onClick={onAnalyzeStitched}
-          className="w-full inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium shadow-soft active:scale-[0.98] transition-colors duration-150 ease-craft"
+          className="btn-primary w-full inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-lg text-xs font-medium active:scale-[0.98] transition-colors duration-150 ease-craft"
         >
           <Check className="w-4 h-4" strokeWidth={1.5} />
           {shots.length > 1

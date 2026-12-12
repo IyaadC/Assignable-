@@ -100,7 +100,7 @@ export const FocusSpotlightView: React.FC<FocusSpotlightViewProps> = ({
   return (
     <div className="space-y-4 pb-6">
       {/* Parent Assignment Progress Context */}
-      <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 shadow-soft space-y-3">
+      <div className="surface-card rounded-xl p-4 space-y-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
@@ -134,7 +134,7 @@ export const FocusSpotlightView: React.FC<FocusSpotlightViewProps> = ({
             </span>
             <span>{progressPct}%</span>
           </div>
-          <div className="h-1.5 w-full rounded-full bg-[var(--bg-raised)] overflow-hidden">
+          <div className="h-1 w-full rounded-full bg-[var(--bg-raised)] overflow-hidden">
             <div
               className="h-full rounded-full bg-[var(--accent)]"
               style={{ width: `${progressPct}%` }}
@@ -145,8 +145,8 @@ export const FocusSpotlightView: React.FC<FocusSpotlightViewProps> = ({
 
       {/* All Done Card or Active Focus Card */}
       {!activeSubtask ? (
-        <div className="rounded-xl border border-[var(--accent-border)] bg-[var(--bg-surface)] p-6 text-center space-y-3 shadow-soft">
-          <div className="mx-auto w-11 h-11 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent-ink)] flex items-center justify-center">
+        <div className="surface-card rounded-xl p-6 text-center space-y-3">
+          <div className="mx-auto w-11 h-11 rounded-xl border border-[var(--positive-border)] bg-[var(--positive-tint)] text-[var(--positive)] flex items-center justify-center">
             <CheckCircle2 className="w-5 h-5" strokeWidth={1.5} />
           </div>
           <div className="space-y-1">
@@ -160,14 +160,14 @@ export const FocusSpotlightView: React.FC<FocusSpotlightViewProps> = ({
           <button
             type="button"
             onClick={onShowFullChecklist}
-            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium shadow-soft transition-colors duration-150 ease-craft"
+            className="btn-primary inline-flex items-center gap-1.5 h-9 px-4 rounded-lg text-xs font-medium transition-colors duration-150 ease-craft"
           >
             <ListTodo className="w-4 h-4" strokeWidth={1.5} />
             Show full checklist
           </button>
         </div>
       ) : (
-        <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 shadow-card space-y-4">
+        <div className="surface-card rounded-xl p-4 shadow-card space-y-4">
           {/* Task Ruled-Index Heading & Estimate */}
           <div className="border-l-2 border-[var(--accent)] pl-3 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
@@ -285,7 +285,7 @@ export const FocusSpotlightView: React.FC<FocusSpotlightViewProps> = ({
             <button
               type="button"
               onClick={() => onDoneAndNext(activeSubtask.id)}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-fg)] text-xs font-medium shadow-soft active:scale-[0.98] transition-colors duration-150 ease-craft"
+              className="btn-primary flex-1 inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg text-xs font-medium active:scale-[0.98] transition-colors duration-150 ease-craft"
             >
               <CheckCircle2 className="w-4 h-4" strokeWidth={1.5} />
               Done &amp; next step

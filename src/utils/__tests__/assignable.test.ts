@@ -310,10 +310,10 @@ describe('multi-browser manifest & runtime helpers', () => {
     const edgeManifest = createManifest('edge');
     const firefoxManifest = createManifest('firefox');
 
-    // Browser-neutral store metadata, <=132 char Chrome policy description, version 1.0.4, no update_url
+    // Browser-neutral store metadata, <=132 char Chrome policy description, version 2.0.1, no update_url
     for (const m of [chromeManifest, edgeManifest, firefoxManifest]) {
       expect(m.manifest_version).toBe(3);
-      expect(m.version).toBe('1.0.4');
+      expect(m.version).toBe('2.0.1');
       expect(m.description.length).toBeLessThanOrEqual(132);
       expect(m.name).not.toMatch(/chrome|edge|firefox/i);
       expect(m.description).not.toMatch(/chrome|edge|firefox/i);

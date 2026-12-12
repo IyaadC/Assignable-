@@ -1,6 +1,6 @@
 {
   "name": "assignable",
-  "version": "1.0.4",
+  "version": "2.0.1",
   "private": true,
   "description": "AI Assignment Breakdown Browser Extension (Manifest V3)",
   "type": "module",
