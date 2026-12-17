@@ -1,4 +1,4 @@
-export type Priority = 'high' | 'medium' | 'low';
+export type Priority = 'extra-high' | 'high' | 'medium' | 'low';
 export type Confidence = 'high' | 'medium' | 'low';
 export type AIProvider = 'gemini' | 'openai' | 'openrouter' | 'mistral' | 'builtin';
 export type ThemeMode = 'system' | 'light' | 'dark';

@@ -179,6 +179,17 @@ describe('exporters', () => {
     expect(ics).toContain('SUMMARY:DUE: [CS 201] Binary Search Tree Lab');
     expect(ics).toContain('SUMMARY:Study: [CS 201] Implement insert and delete methods');
     expect(ics).toContain('END:VCALENDAR');
+
+    const mdExtra = assignmentToMarkdown(
+      {
+        ...sampleAssignment,
+        subtasks: [
+          { ...sampleAssignment.subtasks[0], priority: 'extra-high' },
+        ],
+      },
+      1.0,
+    );
+    expect(mdExtra).toContain('🌈');
   });
 });
 
@@ -196,7 +207,7 @@ describe('aiClient normalization & buffer', () => {
           title: 'Choose thesis statement',
           description: 'Pick one primary text.',
           estimatedMinutes: 30,
-          priority: 'high',
+          priority: 'extra-high',
           completed: true, // AI should always start subtasks unchecked
         },
       ],
@@ -204,6 +215,8 @@ describe('aiClient normalization & buffer', () => {
     expect(normalized.deadline.isoDate).toBeNull();
     expect(normalized.totalEstimatedMinutes).toBe(30);
     expect(normalized.subtasks[0].completed).toBe(false);
+    // AI normalization caps priorities to high/medium/low (extra-high is manual UI-only)
+    expect(normalized.subtasks[0].priority).toBe('high');
   });
 
   it('applies preset and custom buffer multipliers cleanly', () => {

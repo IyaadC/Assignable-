@@ -84,8 +84,20 @@ export const BUILTIN_AVAILABLE_MODELS: Array<{ value: string; label: string }> =
   },
 ];
 
-const VALID_PRIORITIES = new Set<Priority>(['high', 'medium', 'low']);
+const AI_PRIORITIES = new Set<Priority>(['high', 'medium', 'low']);
 const VALID_CONFIDENCE = new Set<Confidence>(['high', 'medium', 'low']);
+
+function normalizeAiPriority(raw: unknown, fallback: Priority = 'medium'): Priority {
+  const safeFallback: Priority = AI_PRIORITIES.has(fallback) ? fallback : 'high';
+  if (typeof raw !== 'string') return safeFallback;
+  const normalized = raw.toLowerCase().trim();
+  if (normalized === 'extra-high' || normalized === 'extra high') {
+    return 'high';
+  }
+  return AI_PRIORITIES.has(normalized as Priority)
+    ? (normalized as Priority)
+    : safeFallback;
+}
 
 function parseDataUrl(dataUrl: string): { mimeType: string; base64: string } {
   const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
@@ -145,8 +157,6 @@ export function normalizeAssignmentOutput(raw: unknown): AIAssignmentOutput {
       const title = typeof s.title === 'string' ? s.title.trim() : '';
       if (!title) return null;
       const est = Number(s.estimatedMinutes);
-      const priorityRaw =
-        typeof s.priority === 'string' ? s.priority.toLowerCase() : 'medium';
 
       return {
         id:
@@ -157,9 +167,7 @@ export function normalizeAssignmentOutput(raw: unknown): AIAssignmentOutput {
         description:
           typeof s.description === 'string' ? s.description.trim() : '',
         estimatedMinutes: Number.isFinite(est) && est > 0 ? Math.round(est) : 25,
-        priority: VALID_PRIORITIES.has(priorityRaw as Priority)
-          ? (priorityRaw as Priority)
-          : 'medium',
+        priority: normalizeAiPriority(s.priority, 'medium'),
         completed: false,
       };
     })
@@ -1000,16 +1008,12 @@ export async function breakDownSubtaskWithAI(
       const title = typeof item.title === 'string' ? item.title.trim() : '';
       if (!title) return null;
       const est = Number(item.estimatedMinutes);
-      const priorityRaw =
-        typeof item.priority === 'string' ? item.priority.toLowerCase() : subtask.priority;
       return {
         id: generateId(),
         title,
         description: typeof item.description === 'string' ? item.description.trim() : '',
         estimatedMinutes: Number.isFinite(est) && est > 0 ? Math.round(est) : 15,
-        priority: VALID_PRIORITIES.has(priorityRaw as Priority)
-          ? (priorityRaw as Priority)
-          : subtask.priority,
+        priority: normalizeAiPriority(item.priority, subtask.priority),
         completed: false,
       };
     })

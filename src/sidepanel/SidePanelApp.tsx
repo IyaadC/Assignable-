@@ -638,6 +638,43 @@ export const SidePanelApp: React.FC = () => {
     return () => window.clearInterval(interval);
   }, [activeTimer?.status, activeTimer?.subtaskId, recordSubtaskElapsedSeconds]);
 
+  // Spacebar pauses/resumes the persistent Dashboard timer bar when displayed
+  useEffect(() => {
+    if (selectedId || !activeTimer || settingsOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.repeat ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        (e.code !== 'Space' && e.key !== ' ')
+      ) {
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      if (
+        target?.closest(
+          'input, textarea, select, [contenteditable="true"], a, [role="tab"], [role="checkbox"], button:not([data-timer-toggle="true"])',
+        )
+      ) {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      const current = activeTimerRef.current;
+      if (!current) return;
+      const snap = computeTimerSnapshot(current, Date.now());
+      if (current.status === 'running' && !snap.isFinished) {
+        void handlePauseTimer();
+      } else {
+        void handleResumeTimer();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    return () =>
+      window.removeEventListener('keydown', onKeyDown, { capture: true });
+  }, [selectedId, activeTimer, settingsOpen]);
+
   const handleToggleMultiCapture = async () => {
     const next = !multiCaptureMode;
     setMultiCaptureModeState(next);
@@ -1466,6 +1503,7 @@ export const SidePanelApp: React.FC = () => {
                     {isRunning ? (
                       <button
                         type="button"
+                        data-timer-toggle="true"
                         onClick={() => void handlePauseTimer()}
                         className="w-8 h-8 inline-flex items-center justify-center rounded-lg border border-[var(--warning-border)] bg-[var(--warning-tint)] text-[var(--warning)] active:scale-[0.98] transition-colors duration-150 ease-craft"
                         aria-label="Pause active timer"
@@ -1476,6 +1514,7 @@ export const SidePanelApp: React.FC = () => {
                     ) : (
                       <button
                         type="button"
+                        data-timer-toggle="true"
                         onClick={() => void handleResumeTimer()}
                         className="w-8 h-8 inline-flex items-center justify-center rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] active:scale-[0.98] transition-colors duration-150 ease-craft"
                         aria-label="Resume active timer"

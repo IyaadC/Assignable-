@@ -7,6 +7,7 @@ import {
   Calendar,
   CalendarPlus,
   Check,
+  ChevronDown,
   Clock,
   Copy,
   Cpu,
@@ -92,10 +93,54 @@ interface AssignmentDetailViewProps {
   onFocusModeChange?: (enabled: boolean) => void;
 }
 
+const PRIORITY_OPTIONS: Array<{
+  value: Priority;
+  label: string;
+  badgeClass: string;
+  swatchClass: string;
+}> = [
+  {
+    value: 'low',
+    label: 'Low',
+    badgeClass:
+      'border-[var(--border-hairline)] bg-[var(--bg-raised)] text-[var(--text-secondary)]',
+    swatchClass: 'bg-[var(--text-muted)]',
+  },
+  {
+    value: 'medium',
+    label: 'Medium',
+    badgeClass:
+      'border-[var(--warning-border)] bg-[var(--warning-tint)] text-[var(--warning)]',
+    swatchClass: 'bg-[var(--warning)]',
+  },
+  {
+    value: 'high',
+    label: 'High',
+    badgeClass:
+      'border-[var(--negative-border)] bg-[var(--negative-tint)] text-[var(--negative)]',
+    swatchClass: 'bg-[var(--negative)]',
+  },
+  {
+    value: 'extra-high',
+    label: 'Extra high',
+    badgeClass: 'priority-rainbow font-medium',
+    swatchClass:
+      'bg-gradient-to-r from-red-500 via-emerald-500 to-purple-500',
+  },
+];
+
 const PRIORITY_STYLES: Record<Priority, string> = {
+  'extra-high': 'priority-rainbow font-medium',
   high: 'border-[var(--negative-border)] bg-[var(--negative-tint)] text-[var(--negative)]',
   medium: 'border-[var(--warning-border)] bg-[var(--warning-tint)] text-[var(--warning)]',
   low: 'border-[var(--border-hairline)] bg-[var(--bg-raised)] text-[var(--text-secondary)]',
+};
+
+const PRIORITY_LABELS: Record<Priority, string> = {
+  'extra-high': 'Extra high',
+  high: 'High',
+  medium: 'Medium',
+  low: 'Low',
 };
 
 export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
@@ -130,6 +175,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
   const [skippedFocusIds, setSkippedFocusIds] = useState<string[]>([]);
   const [editingMinutesId, setEditingMinutesId] = useState<string | null>(null);
   const [minutesDraft, setMinutesDraft] = useState<string>('');
+  const [openPriorityId, setOpenPriorityId] = useState<string | null>(null);
   const [addingSubtask, setAddingSubtask] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newDesc, setNewDesc] = useState('');
@@ -145,7 +191,28 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
   useEffect(() => {
     setFocusSubtaskId(null);
     setSkippedFocusIds([]);
+    setOpenPriorityId(null);
   }, [assignment.id]);
+
+  useEffect(() => {
+    if (!openPriorityId) return;
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-priority-picker="true"]')) return;
+      setOpenPriorityId(null);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenPriorityId(null);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openPriorityId]);
 
   const updateFocusMode = (next: boolean) => {
     setFocusMode(next);
@@ -191,6 +258,15 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
         s.id === id ? { ...s, completed: !s.completed } : s,
       ),
     });
+  };
+
+  const updateSubtaskPriority = (id: string, priority: Priority) => {
+    commitUpdate({
+      subtasks: assignment.subtasks.map((s) =>
+        s.id === id ? { ...s, priority } : s,
+      ),
+    });
+    setOpenPriorityId(null);
   };
 
   const deleteSubtask = (id: string) => {
@@ -648,6 +724,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                     onChange={(e) => setNewPriority(e.target.value as Priority)}
                     className="h-8 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] px-2 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
                   >
+                    <option value="extra-high">Extra high</option>
                     <option value="high">High</option>
                     <option value="medium">Medium</option>
                     <option value="low">Low</option>
@@ -731,15 +808,80 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                         />
 
                         <div className="min-w-0 flex-1 space-y-1.5">
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="text-xs font-medium leading-snug">
-                              <AnimatedStrikeText
-                                text={task.title}
-                                completed={task.completed}
-                              />
-                            </span>
+                          <div className="flow-root">
+                            {/* Right-floated Priority (top) + Estimate (below) stack */}
+                            <div
+                              data-priority-picker="true"
+                              className="float-right ml-2.5 mb-1 relative flex flex-col items-end gap-1"
+                            >
+                              <button
+                                type="button"
+                                aria-haspopup="listbox"
+                                aria-expanded={openPriorityId === task.id}
+                                onClick={() =>
+                                  setOpenPriorityId((prev) =>
+                                    prev === task.id ? null : task.id,
+                                  )
+                                }
+                                title="Click to change task priority"
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-xs whitespace-nowrap hover:brightness-95 dark:hover:brightness-110 transition-[filter,transform] duration-150 ease-craft active:scale-[0.97] ${
+                                  PRIORITY_STYLES[task.priority]
+                                }`}
+                              >
+                                {task.priority === 'extra-high' && (
+                                  <span
+                                    aria-hidden="true"
+                                    className="w-1.5 h-1.5 rounded-full bg-gradient-to-r from-red-500 via-emerald-500 to-purple-500 shrink-0"
+                                  />
+                                )}
+                                <span>{PRIORITY_LABELS[task.priority]}</span>
+                                <ChevronDown className="w-3 h-3 opacity-65 shrink-0" strokeWidth={1.75} />
+                              </button>
 
-                            <div className="flex items-center gap-1 shrink-0">
+                              {openPriorityId === task.id && (
+                                <div
+                                  role="listbox"
+                                  aria-label={`Select priority for ${task.title}`}
+                                  className="absolute right-0 top-7 z-30 min-w-[138px] rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] p-1 shadow-card space-y-0.5"
+                                >
+                                  {PRIORITY_OPTIONS.map((opt) => {
+                                    const selected = task.priority === opt.value;
+                                    return (
+                                      <button
+                                        key={opt.value}
+                                        type="button"
+                                        role="option"
+                                        aria-selected={selected}
+                                        onClick={() =>
+                                          updateSubtaskPriority(task.id, opt.value)
+                                        }
+                                        className={`w-full flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-xs transition-colors duration-150 ease-craft ${
+                                          selected
+                                            ? 'bg-[var(--bg-raised)] font-medium text-[var(--text-primary)]'
+                                            : 'hover:bg-[var(--bg-page)] text-[var(--text-secondary)]'
+                                        }`}
+                                      >
+                                        <span
+                                          className={`inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded border text-xs ${opt.badgeClass}`}
+                                        >
+                                          <span
+                                            aria-hidden="true"
+                                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${opt.swatchClass}`}
+                                          />
+                                          {opt.label}
+                                        </span>
+                                        {selected && (
+                                          <Check
+                                            className="w-3.5 h-3.5 text-[var(--accent-ink)] shrink-0"
+                                            strokeWidth={2}
+                                          />
+                                        )}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+
                               <button
                                 type="button"
                                 onClick={() =>
@@ -748,7 +890,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                                     : startEditMinutes(task)
                                 }
                                 title="Click to edit base minutes"
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-xs font-mono tabular transition-colors duration-150 ease-craft ${
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-xs font-mono tabular whitespace-nowrap transition-colors duration-150 ease-craft ${
                                   editingMinutesId === task.id
                                     ? 'bg-[var(--accent-tint)] border-[var(--accent-border)] text-[var(--accent-ink)]'
                                     : 'bg-[var(--bg-raised)] hover:border-[var(--border-strong)] border-transparent text-[var(--text-secondary)]'
@@ -758,6 +900,19 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                                 {formatMinutes(bufferedMins)}
                               </button>
                             </div>
+
+                            <div className="text-xs font-medium leading-snug break-words">
+                              <AnimatedStrikeText
+                                text={task.title}
+                                completed={task.completed}
+                              />
+                            </div>
+
+                            {task.description && (
+                              <p className="mt-1 text-xs text-[var(--text-secondary)] leading-relaxed break-words">
+                                {task.description}
+                              </p>
+                            )}
                           </div>
 
                           {editingMinutesId === task.id && (
@@ -812,23 +967,9 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                             </div>
                           )}
 
-                          {task.description && (
-                            <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                              {task.description}
-                            </p>
-                          )}
-
                           {/* Action row */}
                           <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
                             <div className="flex items-center gap-1.5 flex-wrap">
-                              <span
-                                className={`px-2 py-0.5 rounded-md border text-xs capitalize ${
-                                  PRIORITY_STYLES[task.priority]
-                                }`}
-                              >
-                                {task.priority}
-                              </span>
-
                               {(task.actualSeconds ?? 0) >= 10 && (
                                 <span className="px-2 py-0.5 rounded-md bg-[var(--bg-raised)] text-xs font-mono tabular text-[var(--text-muted)]">
                                   Spent {formatActualTimeSpent(task.actualSeconds)}

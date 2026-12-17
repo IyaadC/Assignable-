@@ -146,6 +146,57 @@ export const SubtaskTimerWidget: React.FC<SubtaskTimerWidgetProps> = ({
     setPreStartMinutes((prev) => Math.min(240, prev + 5));
   };
 
+  // Spacebar pauses/resumes/starts the timer while SubtaskTimerWidget is displayed
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.repeat ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        (e.code !== 'Space' && e.key !== ' ')
+      ) {
+        return;
+      }
+      if (editingTime || document.querySelector('[role="dialog"]')) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target?.closest(
+          'input, textarea, select, [contenteditable="true"], a, [role="tab"], [role="checkbox"], button:not([data-timer-toggle="true"])',
+        )
+      ) {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      if (!isThisTask) {
+        if (rulerDraftMinutes !== null) {
+          setPreStartMinutes(rulerDraftMinutes);
+          setRulerDraftMinutes(null);
+        }
+        onStart(mode, false, preStartDeltaMin);
+      } else if (isRunning) {
+        onPause();
+      } else {
+        onResume();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    return () =>
+      window.removeEventListener('keydown', onKeyDown, { capture: true });
+  }, [
+    editingTime,
+    isThisTask,
+    isRunning,
+    mode,
+    preStartDeltaMin,
+    rulerDraftMinutes,
+    onStart,
+    onPause,
+    onResume,
+  ]);
+
   const currentClockMinutes =
     isThisTask && mode === 'countdown'
       ? Math.max(1, Math.floor((snap?.remainingSeconds ?? displaySeconds) / 60))
@@ -397,6 +448,7 @@ export const SubtaskTimerWidget: React.FC<SubtaskTimerWidgetProps> = ({
           {!isThisTask ? (
             <button
               type="button"
+              data-timer-toggle="true"
               onClick={() => {
                 if (rulerDraftMinutes !== null) {
                   setPreStartMinutes(rulerDraftMinutes);
@@ -412,6 +464,7 @@ export const SubtaskTimerWidget: React.FC<SubtaskTimerWidgetProps> = ({
           ) : isRunning ? (
             <button
               type="button"
+              data-timer-toggle="true"
               onClick={onPause}
               className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-[var(--warning-border)] bg-[var(--warning-tint)] text-[var(--warning)] text-xs font-medium hover:opacity-90 active:scale-[0.98] transition-colors duration-150 ease-craft"
             >
@@ -421,6 +474,7 @@ export const SubtaskTimerWidget: React.FC<SubtaskTimerWidgetProps> = ({
           ) : (
             <button
               type="button"
+              data-timer-toggle="true"
               onClick={onResume}
               className="btn-primary inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium active:scale-[0.98] transition-colors duration-150 ease-craft"
             >

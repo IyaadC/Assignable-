@@ -48,7 +48,14 @@ export function assignmentToMarkdown(
   for (const task of assignment.subtasks) {
     const check = task.completed ? 'x' : ' ';
     const mins = applyBufferMinutes(task.estimatedMinutes, bufferMultiplier);
-    const priorityTag = task.priority === 'high' ? ' 🔴' : task.priority === 'medium' ? ' 🟡' : '';
+    const priorityTag =
+      task.priority === 'extra-high'
+        ? ' 🌈'
+        : task.priority === 'high'
+          ? ' 🔴'
+          : task.priority === 'medium'
+            ? ' 🟡'
+            : '';
     lines.push(`- [${check}] **${task.title}** (${formatMinutes(mins)})${priorityTag}`);
     if (task.description) {
       lines.push(`  - ${task.description}`);
