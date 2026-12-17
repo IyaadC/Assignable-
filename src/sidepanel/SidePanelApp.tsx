@@ -76,6 +76,7 @@ import {
   playGentleTimerChime,
   resetTimerState,
   resumeTimerState,
+  setRemainingMinutesOnTimerState,
 } from '../utils/timerUtils';
 import {
   applyBufferMinutes,
@@ -87,12 +88,14 @@ import {
   deleteAssignment,
   getActiveTimer,
   getAssignments,
+  getFocusModeByAssignment,
   getMultiCaptureMode,
   getQueuedShots,
   getSettings,
   saveActiveTimer,
   saveQueuedShots,
   saveSettings,
+  setAssignmentFocusMode,
   setMultiCaptureMode,
   STORAGE_KEYS,
   upsertAssignment,
@@ -121,8 +124,11 @@ export const SidePanelApp: React.FC = () => {
   const [stagedDoc, setStagedDoc] = useState<StagedDocument | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTabInfo | null>(null);
 
-  const [multiCaptureMode, setMultiCaptureModeState] = useState(false);
+  const [multiCaptureMode, setMultiCaptureModeState] = useState(true);
   const [queuedShots, setQueuedShots] = useState<QueuedShot[]>([]);
+  const [focusModeByAssignment, setFocusModeByAssignment] = useState<
+    Record<string, boolean>
+  >({});
 
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisStage, setAnalysisStage] = useState('');
@@ -487,8 +493,9 @@ export const SidePanelApp: React.FC = () => {
         setSettings(changes[STORAGE_KEYS.SETTINGS].newValue as UserSettings);
       }
       if (changes[STORAGE_KEYS.MULTI_CAPTURE_MODE]) {
+        const nextMulti = changes[STORAGE_KEYS.MULTI_CAPTURE_MODE].newValue;
         setMultiCaptureModeState(
-          Boolean(changes[STORAGE_KEYS.MULTI_CAPTURE_MODE].newValue),
+          nextMulti === undefined ? true : Boolean(nextMulti),
         );
       }
       if (changes[STORAGE_KEYS.QUEUED_SHOTS]) {
@@ -501,6 +508,14 @@ export const SidePanelApp: React.FC = () => {
           nextTimer ? (nextTimer as ActiveTimerState) : null,
         );
       }
+      if (changes[STORAGE_KEYS.FOCUS_MODE_BY_ASSIGNMENT]) {
+        const nextMap = changes[STORAGE_KEYS.FOCUS_MODE_BY_ASSIGNMENT].newValue;
+        setFocusModeByAssignment(
+          nextMap && typeof nextMap === 'object' && !Array.isArray(nextMap)
+            ? (nextMap as Record<string, boolean>)
+            : {},
+        );
+      }
     };
 
     void (async () => {
@@ -510,6 +525,7 @@ export const SidePanelApp: React.FC = () => {
         multiMode,
         shots,
         loadedTimer,
+        loadedFocusMap,
         cap,
         b,
       ] = await Promise.all([
@@ -518,6 +534,7 @@ export const SidePanelApp: React.FC = () => {
         getMultiCaptureMode(),
         getQueuedShots(),
         getActiveTimer(),
+        getFocusModeByAssignment(),
         inspectBuiltInAiCapability(),
         getBrowser(),
       ]);
@@ -528,6 +545,7 @@ export const SidePanelApp: React.FC = () => {
       setMultiCaptureModeState(multiMode);
       setQueuedShots(shots);
       setActiveTimer(loadedTimer);
+      setFocusModeByAssignment(loadedFocusMap);
       setBuiltInCap(cap);
       setNowMs(Date.now());
 
@@ -746,10 +764,6 @@ export const SidePanelApp: React.FC = () => {
       setSelectedId(created.id);
       setQueuedShots([]);
       await clearQueuedShots();
-      if (multiCaptureMode) {
-        setMultiCaptureModeState(false);
-        await setMultiCaptureMode(false);
-      }
     } catch (err) {
       if (isAbortError(err) || runId !== analysisRunIdRef.current) return;
       setErrorMsg(
@@ -795,9 +809,19 @@ export const SidePanelApp: React.FC = () => {
   const handleDeleteAssignment = async (id: string) => {
     const nextList = await deleteAssignment(id);
     setAssignments(nextList);
+    setFocusModeByAssignment((prev) => {
+      if (!(id in prev)) return prev;
+      const { [id]: _removed, ...rest } = prev;
+      return rest;
+    });
     if (selectedId === id) {
       setSelectedId(null);
     }
+  };
+
+  const handleAssignmentFocusModeChange = (assignmentId: string, enabled: boolean) => {
+    setFocusModeByAssignment((prev) => ({ ...prev, [assignmentId]: enabled }));
+    void setAssignmentFocusMode(assignmentId, enabled);
   };
 
   const handleBreakdownSubtask = async (subtaskId: string) => {
@@ -950,6 +974,23 @@ export const SidePanelApp: React.FC = () => {
       5,
       now,
     );
+    setNowMs(now);
+    setActiveTimer(nextTimer);
+    await saveActiveTimer(nextTimer);
+    await recordSubtaskElapsedSeconds(
+      current.assignmentId,
+      current.subtaskId,
+      deltaSecondsToRecord,
+    );
+  };
+
+  const handleSetTimerMinutes = async (minutes: number) => {
+    const current = activeTimerRef.current;
+    if (!current || current.status === 'running') return;
+    const now = Date.now();
+    const { nextTimer, deltaSecondsToRecord } =
+      setRemainingMinutesOnTimerState(current, minutes, now);
+    activeTimerRef.current = nextTimer;
     setNowMs(now);
     setActiveTimer(nextTimer);
     await saveActiveTimer(nextTimer);
@@ -1354,7 +1395,13 @@ export const SidePanelApp: React.FC = () => {
           <AssignmentDetailView
             assignment={selectedAssignment}
             bufferMultiplier={settings.bufferMultiplier}
-            defaultFocusMode={settings.defaultFocusMode}
+            defaultFocusMode={
+              focusModeByAssignment[selectedAssignment.id] ??
+              settings.defaultFocusMode
+            }
+            onFocusModeChange={(enabled) =>
+              handleAssignmentFocusModeChange(selectedAssignment.id, enabled)
+            }
             breakingSubtaskId={breakingSubtaskId}
             generatingMicroForId={generatingMicroForId}
             microStepErrorById={microStepErrorById}
@@ -1375,6 +1422,7 @@ export const SidePanelApp: React.FC = () => {
             onResumeTimer={() => void handleResumeTimer()}
             onResetTimer={() => void handleResetTimer()}
             onAddFiveMin={() => void handleAddFiveMin()}
+            onSetTimerMinutes={(minutes) => void handleSetTimerMinutes(minutes)}
             onSwitchTimerMode={(mode) => void handleSwitchTimerMode(mode)}
             onDismissTimer={() => void handleDismissTimer()}
           />

@@ -12,7 +12,26 @@ export interface BuiltInAiCapability {
 
 interface LanguageModelExpectedInput {
   type: 'text' | 'image' | 'audio';
+  languages?: string[];
 }
+
+interface LanguageModelExpectedOutput {
+  type: 'text';
+  languages: string[];
+}
+
+const DEFAULT_OUTPUT_LANGUAGE: LanguageModelExpectedOutput[] = [
+  { type: 'text', languages: ['en'] },
+];
+
+const TEXT_ONLY_INPUTS: LanguageModelExpectedInput[] = [
+  { type: 'text', languages: ['en'] },
+];
+
+const MULTIMODAL_INPUTS: LanguageModelExpectedInput[] = [
+  { type: 'text', languages: ['en'] },
+  { type: 'image' },
+];
 
 interface LanguageModelDownloadEvent extends Event {
   loaded?: number;
@@ -47,10 +66,12 @@ interface LanguageModelSession {
 interface LanguageModelGlobal {
   availability(options?: {
     expectedInputs?: LanguageModelExpectedInput[];
+    expectedOutputs?: LanguageModelExpectedOutput[];
   }): Promise<BuiltInAiAvailability>;
   create(options?: {
     initialPrompts?: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
     expectedInputs?: LanguageModelExpectedInput[];
+    expectedOutputs?: LanguageModelExpectedOutput[];
     monitor?: (monitor: LanguageModelMonitor) => void;
     signal?: AbortSignal;
   }): Promise<LanguageModelSession>;
@@ -100,7 +121,8 @@ export async function inspectBuiltInAiCapability(): Promise<BuiltInAiCapability>
 
   try {
     const multimodalStatus = await api.availability({
-      expectedInputs: [{ type: 'text' }, { type: 'image' }],
+      expectedInputs: MULTIMODAL_INPUTS,
+      expectedOutputs: DEFAULT_OUTPUT_LANGUAGE,
     });
     if (multimodalStatus !== 'unavailable') {
       return {
@@ -114,7 +136,10 @@ export async function inspectBuiltInAiCapability(): Promise<BuiltInAiCapability>
   }
 
   try {
-    const textStatus = await api.availability();
+    const textStatus = await api.availability({
+      expectedInputs: TEXT_ONLY_INPUTS,
+      expectedOutputs: DEFAULT_OUTPUT_LANGUAGE,
+    });
     return {
       supported: textStatus !== 'unavailable',
       availability: textStatus,
@@ -149,9 +174,8 @@ export async function downloadBuiltInAiModel(
   }
 
   const session = await api.create({
-    expectedInputs: cap.supportsImages
-      ? [{ type: 'text' }, { type: 'image' }]
-      : [{ type: 'text' }],
+    expectedInputs: cap.supportsImages ? MULTIMODAL_INPUTS : TEXT_ONLY_INPUTS,
+    expectedOutputs: DEFAULT_OUTPUT_LANGUAGE,
     monitor(monitor) {
       monitor.addEventListener('downloadprogress', (event) => {
         const pct = Math.max(
@@ -212,9 +236,8 @@ export async function promptBuiltInAi(opts: {
   try {
     session = await api.create({
       initialPrompts: [{ role: 'system', content: opts.systemPrompt }],
-      expectedInputs: hasImages
-        ? [{ type: 'text' }, { type: 'image' }]
-        : [{ type: 'text' }],
+      expectedInputs: hasImages ? MULTIMODAL_INPUTS : TEXT_ONLY_INPUTS,
+      expectedOutputs: DEFAULT_OUTPUT_LANGUAGE,
       signal: opts.signal,
     });
 

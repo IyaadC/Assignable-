@@ -140,7 +140,10 @@ async function routeCapturedImage(shot: QueuedShot): Promise<{
     MULTI_CAPTURE_MODE_KEY,
     QUEUED_SHOTS_KEY,
   ]);
-  const multiMode = Boolean(data[MULTI_CAPTURE_MODE_KEY]);
+  const multiMode =
+    data[MULTI_CAPTURE_MODE_KEY] === undefined
+      ? true
+      : Boolean(data[MULTI_CAPTURE_MODE_KEY]);
   const existingShots = Array.isArray(data[QUEUED_SHOTS_KEY])
     ? (data[QUEUED_SHOTS_KEY] as QueuedShot[])
     : [];

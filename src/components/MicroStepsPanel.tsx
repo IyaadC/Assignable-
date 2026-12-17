@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Check,
   CheckCircle2,
   ListChecks,
   Plus,
@@ -9,6 +8,11 @@ import {
 } from 'lucide-react';
 import type { Subtask } from '../types';
 import { areAllMicroStepsComplete } from '../utils/microSteps';
+import {
+  AnimatedCheckbox,
+  AnimatedStrikeText,
+  ChecklistCounterPill,
+} from './ui/ChecklistPrimitives';
 
 interface MicroStepsPanelProps {
   subtask: Subtask;
@@ -39,6 +43,7 @@ export const MicroStepsPanel: React.FC<MicroStepsPanelProps> = ({
 
   const steps = subtask.microSteps ?? [];
   const doneCount = steps.filter((s) => s.completed).length;
+  const microPct = steps.length > 0 ? Math.round((doneCount / steps.length) * 100) : 0;
   const allDone = areAllMicroStepsComplete(steps) && !subtask.completed;
 
   const handleAddSubmit = (e: React.FormEvent) => {
@@ -59,13 +64,11 @@ export const MicroStepsPanel: React.FC<MicroStepsPanelProps> = ({
   return (
     <div className="mt-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] p-3 space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
+        <span className="inline-flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
           <ListChecks className="w-3.5 h-3.5 text-[var(--text-muted)]" strokeWidth={1.5} />
           <span>Micro-steps</span>
           {steps.length > 0 && (
-            <span className="font-mono tabular text-[var(--text-muted)]">
-              ({doneCount}/{steps.length})
-            </span>
+            <ChecklistCounterPill completed={doneCount} total={steps.length} />
           )}
         </span>
 
@@ -121,39 +124,40 @@ export const MicroStepsPanel: React.FC<MicroStepsPanelProps> = ({
         </div>
       )}
 
+      {steps.length > 0 && (
+        <div className="h-1 w-full rounded-full bg-[var(--bg-raised)] overflow-hidden">
+          <div
+            className="h-full rounded-full transition-[width,background-color] duration-300 ease-craft"
+            style={{
+              width: `${microPct}%`,
+              backgroundColor:
+                microPct === 100 ? 'var(--positive)' : 'var(--accent)',
+            }}
+          />
+        </div>
+      )}
+
       {/* Micro-Step List */}
       {steps.length > 0 && (
         <div className="space-y-1">
           {steps.map((step) => (
             <div
               key={step.id}
-              className="flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-[var(--bg-surface)] transition-colors duration-150 ease-craft"
+              className="group/micro flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-[var(--bg-surface)] transition-colors duration-150 ease-craft"
             >
-              <button
-                type="button"
-                onClick={() => onToggleMicroStep(step.id)}
-                aria-label={
+              <AnimatedCheckbox
+                size="sm"
+                checked={step.completed}
+                onToggle={() => onToggleMicroStep(step.id)}
+                ariaLabel={
                   step.completed
                     ? `Mark micro-step "${step.title}" incomplete`
                     : `Mark micro-step "${step.title}" complete`
                 }
-                className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors duration-150 ease-craft ${
-                  step.completed
-                    ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
-                    : 'border-[var(--border-strong)] bg-[var(--bg-surface)] hover:border-[var(--accent)]'
-                }`}
-              >
-                {step.completed && <Check className="w-3 h-3" strokeWidth={2.5} />}
-              </button>
+              />
 
-              <span
-                className={`flex-1 text-xs leading-snug ${
-                  step.completed
-                    ? 'line-through text-[var(--text-muted)]'
-                    : 'text-[var(--text-primary)]'
-                }`}
-              >
-                {step.title}
+              <span className="flex-1 min-w-0 text-xs leading-snug">
+                <AnimatedStrikeText text={step.title} completed={step.completed} />
               </span>
 
               <span className="text-xs font-mono tabular text-[var(--text-muted)] shrink-0">
@@ -163,7 +167,7 @@ export const MicroStepsPanel: React.FC<MicroStepsPanelProps> = ({
               <button
                 type="button"
                 onClick={() => onDeleteMicroStep(step.id)}
-                className="p-1 rounded text-[var(--text-muted)] opacity-60 hover:opacity-100 focus-visible:opacity-100 hover:text-[var(--negative)] transition-colors duration-150 ease-craft"
+                className="p-1 rounded text-[var(--text-muted)] opacity-45 group-hover/micro:opacity-100 focus-visible:opacity-100 hover:text-[var(--negative)] transition-[opacity,color] duration-150 ease-craft"
                 aria-label={`Delete micro-step "${step.title}"`}
               >
                 <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />

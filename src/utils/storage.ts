@@ -16,6 +16,7 @@ export const STORAGE_KEYS = {
   MULTI_CAPTURE_MODE: 'assignable_multi_capture_mode',
   QUEUED_SHOTS: 'assignable_queued_shots',
   ACTIVE_TIMER: 'assignable_active_timer',
+  FOCUS_MODE_BY_ASSIGNMENT: 'assignable_focus_mode_by_assignment',
 } as const;
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -99,6 +100,11 @@ export async function deleteAssignment(id: string): Promise<Assignment[]> {
   const existing = await getAssignments();
   const next = existing.filter((a) => a.id !== id);
   await saveAssignments(next);
+  const focusMap = await getFocusModeByAssignment();
+  if (id in focusMap) {
+    const { [id]: _removed, ...rest } = focusMap;
+    await storageSet({ [STORAGE_KEYS.FOCUS_MODE_BY_ASSIGNMENT]: rest });
+  }
   return next;
 }
 
@@ -186,11 +192,31 @@ export async function clearPendingIngestion(): Promise<void> {
 
 export async function getMultiCaptureMode(): Promise<boolean> {
   const stored = await storageGet<boolean>(STORAGE_KEYS.MULTI_CAPTURE_MODE);
-  return Boolean(stored);
+  return stored === undefined ? true : Boolean(stored);
 }
 
 export async function setMultiCaptureMode(enabled: boolean): Promise<void> {
   await storageSet({ [STORAGE_KEYS.MULTI_CAPTURE_MODE]: enabled });
+}
+
+export async function getFocusModeByAssignment(): Promise<Record<string, boolean>> {
+  const stored = await storageGet<Record<string, boolean>>(
+    STORAGE_KEYS.FOCUS_MODE_BY_ASSIGNMENT,
+  );
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) {
+    return {};
+  }
+  return stored;
+}
+
+export async function setAssignmentFocusMode(
+  assignmentId: string,
+  enabled: boolean,
+): Promise<Record<string, boolean>> {
+  const current = await getFocusModeByAssignment();
+  const next = { ...current, [assignmentId]: enabled };
+  await storageSet({ [STORAGE_KEYS.FOCUS_MODE_BY_ASSIGNMENT]: next });
+  return next;
 }
 
 export async function getQueuedShots(): Promise<QueuedShot[]> {

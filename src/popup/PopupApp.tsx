@@ -34,7 +34,7 @@ export const PopupApp: React.FC = () => {
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [activeTab, setActiveTab] = useState<ActiveTabInfo | null>(null);
   const [windowId, setWindowId] = useState<number | undefined>(undefined);
-  const [multiCapture, setMultiCapture] = useState(false);
+  const [multiCapture, setMultiCapture] = useState(true);
   const [queuedCount, setQueuedCount] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 

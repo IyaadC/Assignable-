@@ -147,6 +147,30 @@ export function addMinutesToTimerState(
   };
 }
 
+export function setRemainingMinutesOnTimerState(
+  timer: ActiveTimerState,
+  remainingMinutes: number,
+  nowMs: number = Date.now(),
+): { nextTimer: ActiveTimerState; deltaSecondsToRecord: number } {
+  const snap = computeTimerSnapshot(timer, nowMs);
+  const safeRemainingSeconds = Math.max(1, Math.round(remainingMinutes)) * 60;
+  const elapsed =
+    timer.status === 'completed' ? 0 : snap.totalElapsedSeconds;
+
+  return {
+    deltaSecondsToRecord: snap.unflushedElapsedSeconds,
+    nextTimer: {
+      ...timer,
+      mode: 'countdown',
+      status: 'paused',
+      targetSeconds: elapsed + safeRemainingSeconds,
+      accumulatedElapsedSeconds: elapsed,
+      flushedElapsedSeconds: elapsed,
+      startedAtMs: null,
+    },
+  };
+}
+
 export function resetTimerState(
   timer: ActiveTimerState,
   newTargetSeconds?: number,

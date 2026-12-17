@@ -30,10 +30,16 @@ import {
   applyBufferMinutes,
   clearActiveTimer,
   DEFAULT_SETTINGS,
+  deleteAssignment,
   getActiveTimer,
+  getFocusModeByAssignment,
+  getMultiCaptureMode,
   getSettings,
   normalizeBufferMultiplier,
   saveActiveTimer,
+  setAssignmentFocusMode,
+  setMultiCaptureMode,
+  upsertAssignment,
 } from '../storage';
 import {
   completeAndAdvanceFocus,
@@ -54,6 +60,7 @@ import {
   formatTimerClock,
   pauseTimerState,
   resetTimerState,
+  setRemainingMinutesOnTimerState,
 } from '../timerUtils';
 import { formatRuleIndex, groupSubtasksForDisplay } from '../subtaskGrouping';
 import { getRuntimeUrl, isExtensionContext } from '../browserApi';
@@ -561,12 +568,14 @@ describe('Gemini fallback chain', () => {
         ],
       }),
     );
+    const availabilityMock = vi.fn().mockResolvedValue('available');
+    const createMock = vi.fn().mockResolvedValue({
+      prompt: promptMock,
+      destroy: destroyMock,
+    });
     vi.stubGlobal('LanguageModel', {
-      availability: vi.fn().mockResolvedValue('available'),
-      create: vi.fn().mockResolvedValue({
-        prompt: promptMock,
-        destroy: destroyMock,
-      }),
+      availability: availabilityMock,
+      create: createMock,
     });
 
     const fetchMock = vi.fn();
@@ -583,6 +592,16 @@ describe('Gemini fallback chain', () => {
     );
 
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(availabilityMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        expectedOutputs: [{ type: 'text', languages: ['en'] }],
+      }),
+    );
+    expect(createMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        expectedOutputs: [{ type: 'text', languages: ['en'] }],
+      }),
+    );
     expect(promptMock).toHaveBeenCalledTimes(1);
     expect(destroyMock).toHaveBeenCalledTimes(1);
     expect(result.modelUsed).toBe('built-in (gemini-nano)');
@@ -925,14 +944,47 @@ describe('timerUtils & timer storage persistence', () => {
     expect(reset.nextTimer.accumulatedElapsedSeconds).toBe(0);
     expect(formatActualTimeSpent(900)).toBe('15m');
 
+    // Dial remaining minutes via DurationRuler while paused preserves elapsed time
+    const dialed = setRemainingMinutesOnTimerState(paused.nextTimer, 20, startMs + 145_000);
+    expect(dialed.nextTimer.status).toBe('paused');
+    expect(dialed.nextTimer.accumulatedElapsedSeconds).toBe(135);
+    expect(dialed.nextTimer.targetSeconds).toBe(135 + 20 * 60);
+    expect(computeTimerSnapshot(dialed.nextTimer, startMs + 145_000).remainingSeconds).toBe(
+      1200,
+    );
+
+    // Dialing minutes on a finished timer resets elapsed and unlocks countdown
+    const redialedFinished = setRemainingMinutesOnTimerState(
+      { ...plus5.nextTimer, status: 'completed', startedAtMs: null },
+      12,
+      startMs + 200_000,
+    );
+    expect(redialedFinished.nextTimer.status).toBe('paused');
+    expect(redialedFinished.nextTimer.accumulatedElapsedSeconds).toBe(0);
+    expect(redialedFinished.nextTimer.targetSeconds).toBe(720);
+
     await clearActiveTimer();
     expect(await getActiveTimer()).toBeNull();
 
-    // Backward-compatible settings defaults
+    // Backward-compatible settings defaults & multi-stitch default ON
     const s = await getSettings();
     expect(s.defaultFocusMode).toBe(false);
     expect(s.timerSoundEnabled).toBe(true);
     expect(s.preferBuiltInAi).toBe(true);
     expect(s.geminiFallbackOnRateLimit).toBe(true);
+
+    expect(await getMultiCaptureMode()).toBe(true);
+    await setMultiCaptureMode(false);
+    expect(await getMultiCaptureMode()).toBe(false);
+    await setMultiCaptureMode(true);
+    expect(await getMultiCaptureMode()).toBe(true);
+
+    // Per-assignment List/Focus view preference persists and prunes on delete
+    await upsertAssignment(sampleAssignment);
+    expect(await getFocusModeByAssignment()).toEqual({});
+    await setAssignmentFocusMode('assign-1', true);
+    expect((await getFocusModeByAssignment())['assign-1']).toBe(true);
+    await deleteAssignment('assign-1');
+    expect((await getFocusModeByAssignment())['assign-1']).toBeUndefined();
   });
 });

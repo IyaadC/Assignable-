@@ -49,6 +49,8 @@ interface FocusSpotlightViewProps {
   onResumeTimer: () => void;
   onResetTimer: () => void;
   onAddFiveMin: () => void;
+  onSetTimerMinutes: (minutes: number) => void;
+  onUpdateTaskMinutes?: (subtaskId: string, minutes: number) => void;
   onSwitchTimerMode: (mode: TimerMode) => void;
   onGenerateMicroSteps: (subtaskId: string) => void;
   onFallbackMicroSteps: (subtaskId: string) => void;
@@ -76,6 +78,8 @@ export const FocusSpotlightView: React.FC<FocusSpotlightViewProps> = ({
   onResumeTimer,
   onResetTimer,
   onAddFiveMin,
+  onSetTimerMinutes,
+  onUpdateTaskMinutes,
   onSwitchTimerMode,
   onGenerateMicroSteps,
   onFallbackMicroSteps,
@@ -242,6 +246,10 @@ export const FocusSpotlightView: React.FC<FocusSpotlightViewProps> = ({
             onResume={onResumeTimer}
             onReset={onResetTimer}
             onAddFiveMin={onAddFiveMin}
+            onSetCountdownMinutes={onSetTimerMinutes}
+            onUpdateTaskMinutes={(mins) =>
+              onUpdateTaskMinutes?.(activeSubtask.id, mins)
+            }
             onSwitchMode={onSwitchTimerMode}
           />
 

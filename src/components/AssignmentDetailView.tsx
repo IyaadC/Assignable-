@@ -51,6 +51,12 @@ import { DeadlinePickerPopover } from './DeadlinePickerPopover';
 import { FocusSpotlightView } from './FocusSpotlightView';
 import { MicroStepsPanel } from './MicroStepsPanel';
 import { SubtaskTimerWidget } from './SubtaskTimerWidget';
+import {
+  AnimatedCheckbox,
+  AnimatedStrikeText,
+  ChecklistCounterPill,
+} from './ui/ChecklistPrimitives';
+import { DurationRuler } from './ui/DurationRuler';
 import { SegmentedTabs } from './ui/SegmentedTabs';
 
 interface AssignmentDetailViewProps {
@@ -80,8 +86,10 @@ interface AssignmentDetailViewProps {
   onResumeTimer: () => void;
   onResetTimer: () => void;
   onAddFiveMin: () => void;
+  onSetTimerMinutes: (minutes: number) => void;
   onSwitchTimerMode: (mode: TimerMode) => void;
   onDismissTimer: () => void;
+  onFocusModeChange?: (enabled: boolean) => void;
 }
 
 const PRIORITY_STYLES: Record<Priority, string> = {
@@ -112,8 +120,10 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
   onResumeTimer,
   onResetTimer,
   onAddFiveMin,
+  onSetTimerMinutes,
   onSwitchTimerMode,
   onDismissTimer,
+  onFocusModeChange,
 }) => {
   const [focusMode, setFocusMode] = useState(defaultFocusMode);
   const [focusSubtaskId, setFocusSubtaskId] = useState<string | null>(null);
@@ -129,9 +139,18 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
   const [dragIndex, setDragIndex] = useState<number | null>(null);
 
   useEffect(() => {
+    setFocusMode(defaultFocusMode);
+  }, [assignment.id, defaultFocusMode]);
+
+  useEffect(() => {
     setFocusSubtaskId(null);
     setSkippedFocusIds([]);
   }, [assignment.id]);
+
+  const updateFocusMode = (next: boolean) => {
+    setFocusMode(next);
+    onFocusModeChange?.(next);
+  };
 
   const badge = getDeadlineBadge(assignment.deadline.isoDate);
 
@@ -203,6 +222,20 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
       });
     }
     setEditingMinutesId(null);
+  };
+
+  const updateTaskMinutesFromBuffered = (
+    subtaskId: string,
+    targetBufferedMinutes: number,
+  ) => {
+    const safeTarget = Math.max(1, Math.min(600, Math.round(targetBufferedMinutes)));
+    const safeMult = bufferMultiplier > 0 ? bufferMultiplier : 1;
+    const baseMinutes = Math.max(1, Math.round(safeTarget / safeMult));
+    commitUpdate({
+      subtasks: assignment.subtasks.map((s) =>
+        s.id === subtaskId ? { ...s, estimatedMinutes: baseMinutes } : s,
+      ),
+    });
   };
 
   const handleAddSubtask = (e: React.FormEvent) => {
@@ -315,7 +348,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
           {/* Focus Mode Toggle */}
           <SegmentedTabs<'list' | 'focus'>
             value={focusMode ? 'focus' : 'list'}
-            onValueChange={(next) => setFocusMode(next === 'focus')}
+            onValueChange={(next) => updateFocusMode(next === 'focus')}
             size="sm"
             surface="surface"
             ariaLabel="Assignment view mode"
@@ -379,13 +412,15 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
           onDoneAndNext={handleFocusDoneAndNext}
           onPrevious={handleFocusPrevious}
           onSkip={handleFocusSkip}
-          onShowFullChecklist={() => setFocusMode(false)}
+          onShowFullChecklist={() => updateFocusMode(false)}
           onStartWarmUp={(subtask) => onStartTimer(subtask, 'countdown', true)}
           onStartTimer={onStartTimer}
           onPauseTimer={onPauseTimer}
           onResumeTimer={onResumeTimer}
           onResetTimer={onResetTimer}
           onAddFiveMin={onAddFiveMin}
+          onSetTimerMinutes={onSetTimerMinutes}
+          onUpdateTaskMinutes={updateTaskMinutesFromBuffered}
           onSwitchTimerMode={onSwitchTimerMode}
           onGenerateMicroSteps={(id) => void onGenerateMicroSteps(id)}
           onFallbackMicroSteps={onFallbackMicroSteps}
@@ -501,7 +536,7 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
               </div>
               <div className="h-1.5 w-full rounded-full bg-[var(--bg-raised)] overflow-hidden">
                 <div
-                  className="h-full rounded-full"
+                  className="h-full rounded-full transition-[width,background-color] duration-300 ease-craft"
                   style={{
                     width: `${progressPct}%`,
                     backgroundColor: progressPct === 100 ? 'var(--positive)' : 'var(--accent)',
@@ -536,6 +571,10 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
               onResume={onResumeTimer}
               onReset={onResetTimer}
               onAddFiveMin={onAddFiveMin}
+              onSetCountdownMinutes={onSetTimerMinutes}
+              onUpdateTaskMinutes={(mins) =>
+                updateTaskMinutesFromBuffered(activeTimerSubtask.id, mins)
+              }
               onSwitchMode={onSwitchTimerMode}
               onDismiss={onDismissTimer}
             />
@@ -544,9 +583,15 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
           {/* Interactive Subtask Checklist */}
           <div className="space-y-3">
             <div className="flex items-center justify-between px-0.5">
-              <h3 className="text-sm font-medium text-[var(--text-secondary)]">
-                Subtasks
-              </h3>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-medium text-[var(--text-secondary)]">
+                  Subtasks
+                </h3>
+                <ChecklistCounterPill
+                  completed={completedCount}
+                  total={assignment.subtasks.length}
+                />
+              </div>
               <button
                 type="button"
                 onClick={() => setAddingSubtask((v) => !v)}
@@ -577,6 +622,14 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                   onChange={(e) => setNewDesc(e.target.value)}
                   placeholder="Optional hint or deliverable note"
                   className="w-full h-9 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                />
+                <DurationRuler
+                  compact
+                  min={5}
+                  max={240}
+                  value={Math.max(5, Math.min(240, Math.round(Number(newMinutes) || 30)))}
+                  onChange={(mins) => setNewMinutes(String(mins))}
+                  label="Estimated subtask minutes"
                 />
                 <div className="flex items-center gap-2">
                   <div className="flex items-center gap-1.5">
@@ -643,8 +696,11 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                   return (
                     <div
                       key={task.id}
-                      draggable
-                      onDragStart={() => setDragIndex(flatIndex)}
+                      draggable={editingMinutesId !== task.id}
+                      onDragStart={() => {
+                        if (editingMinutesId === task.id) return;
+                        setDragIndex(flatIndex);
+                      }}
                       onDragOver={(e) => e.preventDefault()}
                       onDrop={() => {
                         if (dragIndex !== null) {
@@ -663,64 +719,98 @@ export const AssignmentDetailView: React.FC<AssignmentDetailViewProps> = ({
                           {ruleIdx}
                         </span>
 
-                        <button
-                          type="button"
-                          onClick={() => toggleSubtask(task.id)}
-                          aria-label={
+                        <AnimatedCheckbox
+                          checked={task.completed}
+                          onToggle={() => toggleSubtask(task.id)}
+                          ariaLabel={
                             task.completed
                               ? `Mark "${task.title}" incomplete`
                               : `Mark "${task.title}" complete`
                           }
-                          className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors duration-150 ease-craft ${
-                            task.completed
-                              ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)]'
-                              : 'border-[var(--border-strong)] hover:border-[var(--accent)] bg-[var(--bg-surface)]'
-                          }`}
-                        >
-                          {task.completed && <Check className="w-3 h-3" strokeWidth={2.5} />}
-                        </button>
+                          className="mt-0.5"
+                        />
 
                         <div className="min-w-0 flex-1 space-y-1.5">
                           <div className="flex items-start justify-between gap-2">
-                            <span
-                              className={`text-xs font-medium leading-snug ${
-                                task.completed
-                                  ? 'line-through text-[var(--text-muted)]'
-                                  : 'text-[var(--text-primary)]'
-                              }`}
-                            >
-                              {task.title}
+                            <span className="text-xs font-medium leading-snug">
+                              <AnimatedStrikeText
+                                text={task.title}
+                                completed={task.completed}
+                              />
                             </span>
 
                             <div className="flex items-center gap-1 shrink-0">
-                              {editingMinutesId === task.id ? (
-                                <input
-                                  type="number"
-                                  min={1}
-                                  max={600}
-                                  value={minutesDraft}
-                                  onChange={(e) => setMinutesDraft(e.target.value)}
-                                  onBlur={() => saveEditMinutes(task.id)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') saveEditMinutes(task.id);
-                                    if (e.key === 'Escape') setEditingMinutesId(null);
-                                  }}
-                                  autoFocus
-                                  className="w-14 h-6 rounded border border-[var(--accent)] bg-[var(--bg-surface)] px-1.5 text-xs font-mono tabular text-[var(--text-primary)] focus:outline-none"
-                                />
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => startEditMinutes(task)}
-                                  title="Click to edit base minutes"
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--bg-raised)] hover:border-[var(--border-strong)] border border-transparent text-xs font-mono tabular text-[var(--text-secondary)] transition-colors duration-150 ease-craft"
-                                >
-                                  <Clock className="w-3.5 h-3.5 text-[var(--text-muted)]" strokeWidth={1.5} />
-                                  {formatMinutes(bufferedMins)}
-                                </button>
-                              )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  editingMinutesId === task.id
+                                    ? saveEditMinutes(task.id)
+                                    : startEditMinutes(task)
+                                }
+                                title="Click to edit base minutes"
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-xs font-mono tabular transition-colors duration-150 ease-craft ${
+                                  editingMinutesId === task.id
+                                    ? 'bg-[var(--accent-tint)] border-[var(--accent-border)] text-[var(--accent-ink)]'
+                                    : 'bg-[var(--bg-raised)] hover:border-[var(--border-strong)] border-transparent text-[var(--text-secondary)]'
+                                }`}
+                              >
+                                <Clock className="w-3.5 h-3.5 text-[var(--text-muted)]" strokeWidth={1.5} />
+                                {formatMinutes(bufferedMins)}
+                              </button>
                             </div>
                           </div>
+
+                          {editingMinutesId === task.id && (
+                            <div className="rounded-lg border border-[var(--accent-border)] bg-[var(--bg-page)] p-2.5 space-y-2">
+                              <DurationRuler
+                                compact
+                                min={1}
+                                max={240}
+                                value={Math.max(
+                                  1,
+                                  Math.min(240, Math.round(Number(minutesDraft) || task.estimatedMinutes)),
+                                )}
+                                onChange={(mins) => setMinutesDraft(String(mins))}
+                                label={`Base minutes for ${task.title}`}
+                              />
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5">
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    max={600}
+                                    value={minutesDraft}
+                                    onChange={(e) => setMinutesDraft(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') saveEditMinutes(task.id);
+                                      if (e.key === 'Escape') setEditingMinutesId(null);
+                                    }}
+                                    autoFocus
+                                    className="w-16 h-7 rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 text-xs font-mono tabular text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                                  />
+                                  <span className="text-xs text-[var(--text-muted)]">
+                                    base min
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingMinutesId(null)}
+                                    className="h-7 px-2 rounded text-xs text-[var(--text-muted)] hover:bg-[var(--bg-raised)]"
+                                  >
+                                    Cancel
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => saveEditMinutes(task.id)}
+                                    className="btn-primary h-7 px-2.5 rounded text-xs font-medium"
+                                  >
+                                    Apply
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          )}
 
                           {task.description && (
                             <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
