@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, Check, FileText, X } from 'lucide-react';
 import type { InspectedPage } from '../types';
+import { formatFileSize } from '../utils/formatFileSize';
 import {
   formatPageSelectionRange,
   parsePageSelectionInput,
@@ -8,6 +9,7 @@ import {
 
 interface DocumentSelectorCardProps {
   fileName: string;
+  fileSize?: number;
   docType: 'pdf' | 'docx';
   totalPages: number;
   pages: InspectedPage[];
@@ -17,6 +19,7 @@ interface DocumentSelectorCardProps {
 
 export const DocumentSelectorCard: React.FC<DocumentSelectorCardProps> = ({
   fileName,
+  fileSize,
   docType,
   totalPages,
   pages,
@@ -60,35 +63,58 @@ export const DocumentSelectorCard: React.FC<DocumentSelectorCardProps> = ({
 
   return (
     <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 shadow-soft space-y-3">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 flex items-start gap-2.5">
-          <div className="w-8 h-8 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-raised)] flex items-center justify-center text-[var(--text-secondary)] shrink-0">
+      {/* File Status Header */}
+      <div className="flex items-center justify-between gap-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-page)] p-2.5">
+        <div className="min-w-0 flex items-center gap-2.5">
+          <div
+            className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${
+              docType === 'pdf'
+                ? 'border-[var(--negative-border)] bg-[var(--negative-tint)] text-[var(--negative)]'
+                : 'border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent-ink)]'
+            }`}
+          >
             <FileText className="w-4 h-4" strokeWidth={1.5} />
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="px-1.5 py-0.5 rounded bg-[var(--bg-raised)] border border-[var(--border-hairline)] font-mono text-xs text-[var(--text-primary)]">
-                {docType === 'pdf' ? 'PDF' : 'DOCX'}
-              </span>
-              <span className="text-xs font-mono tabular text-[var(--text-muted)]">
-                {totalPages} {totalPages === 1 ? unitLabel.toLowerCase() : `${unitLabel.toLowerCase()}s`}
-              </span>
-            </div>
-            <p className="text-xs font-medium text-[var(--text-primary)] truncate mt-1">
+            <p
+              className="text-xs font-medium text-[var(--text-primary)] truncate"
+              title={fileName}
+            >
               {fileName}
             </p>
+            <div className="flex items-center gap-1.5 mt-0.5 text-xs font-mono tabular text-[var(--text-muted)]">
+              <span className="px-1.5 py-px rounded bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-[var(--text-secondary)]">
+                {docType === 'pdf' ? 'PDF' : 'DOCX'}
+              </span>
+              <span>
+                {totalPages} {totalPages === 1 ? unitLabel.toLowerCase() : `${unitLabel.toLowerCase()}s`}
+              </span>
+              {typeof fileSize === 'number' && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{formatFileSize(fileSize)}</span>
+                </>
+              )}
+            </div>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onCancel}
-          className="w-7 h-7 inline-flex items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-raised)] transition-colors duration-150 ease-craft"
-          aria-label="Cancel document selection"
-        >
-          <X className="w-4 h-4" strokeWidth={1.5} />
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <span
+            aria-label="Document ready"
+            className="w-5 h-5 rounded-full bg-[var(--positive)] text-white inline-flex items-center justify-center"
+          >
+            <Check className="w-3 h-3" strokeWidth={2.75} />
+          </span>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="w-7 h-7 inline-flex items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition-colors duration-150 ease-craft"
+            aria-label="Cancel document selection"
+          >
+            <X className="w-4 h-4" strokeWidth={1.5} />
+          </button>
+        </div>
       </div>
 
       {/* Range Input + Quick Controls */}
@@ -124,7 +150,7 @@ export const DocumentSelectorCard: React.FC<DocumentSelectorCardProps> = ({
           value={rangeInput}
           onChange={(e) => handleRangeChange(e.target.value)}
           placeholder={`1-${inspectedMax}`}
-          className="w-full h-9 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3 text-xs font-mono tabular text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+          className="w-full h-9 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] px-3 text-xs font-mono tabular text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
         />
       </div>
 

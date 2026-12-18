@@ -22,9 +22,13 @@ import {
   type SelectedDocumentFile,
 } from '../components/DocumentDropzone';
 import { DocumentSelectorCard } from '../components/DocumentSelectorCard';
-import { LoadingSkeleton } from '../components/LoadingSkeleton';
+import {
+  LoadingSkeleton,
+  type ActiveFileInfo,
+} from '../components/LoadingSkeleton';
 import { MultiCaptureTray } from '../components/MultiCaptureTray';
 import { SettingsModal } from '../components/SettingsModal';
+import { IllosUploadArt } from '../components/ui/IllosUploadArt';
 import { useTheme } from '../hooks/useTheme';
 import type {
   ActionResponse,
@@ -105,6 +109,7 @@ type StagedDocument =
   | {
       kind: 'pdf';
       fileName: string;
+      fileSize?: number;
       buffer: ArrayBuffer;
       pageCount: number;
       pages: InspectedPage[];
@@ -112,6 +117,7 @@ type StagedDocument =
   | {
       kind: 'docx';
       fileName: string;
+      fileSize?: number;
       inspected: InspectedDocxResult;
     };
 
@@ -133,6 +139,7 @@ export const SidePanelApp: React.FC = () => {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisStage, setAnalysisStage] = useState('');
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
+  const [analyzingFile, setAnalyzingFile] = useState<ActiveFileInfo | null>(null);
   const [breakingSubtaskId, setBreakingSubtaskId] = useState<string | null>(null);
   const [generatingMicroForId, setGeneratingMicroForId] = useState<string | null>(null);
   const [microStepErrorById, setMicroStepErrorById] = useState<
@@ -158,6 +165,7 @@ export const SidePanelApp: React.FC = () => {
     analysisRunIdRef.current += 1;
     const controller = new AbortController();
     analysisAbortRef.current = controller;
+    setAnalyzingFile(null);
     return { runId: analysisRunIdRef.current, controller };
   }, []);
 
@@ -168,6 +176,7 @@ export const SidePanelApp: React.FC = () => {
     setIsAnalyzing(false);
     setAnalysisStage('');
     setPreviewImageUrl(null);
+    setAnalyzingFile(null);
     setErrorMsg(null);
   }, []);
 
@@ -215,6 +224,11 @@ export const SidePanelApp: React.FC = () => {
       setErrorMsg(null);
       setIsAnalyzing(true);
       setPreviewImageUrl(null);
+      setAnalyzingFile({
+        fileName,
+        kind: 'pdf',
+        fileSize: buffer.byteLength,
+      });
       setAnalysisStage('Inspecting PDF pages...');
 
       try {
@@ -228,6 +242,7 @@ export const SidePanelApp: React.FC = () => {
         setStagedDoc({
           kind: 'pdf',
           fileName,
+          fileSize: buffer.byteLength,
           buffer,
           pageCount: inspected.pageCount,
           pages: inspected.pages,
@@ -242,6 +257,7 @@ export const SidePanelApp: React.FC = () => {
           analysisAbortRef.current = null;
           setIsAnalyzing(false);
           setAnalysisStage('');
+          setAnalyzingFile(null);
         }
       }
     },
@@ -254,6 +270,11 @@ export const SidePanelApp: React.FC = () => {
       setErrorMsg(null);
       setIsAnalyzing(true);
       setPreviewImageUrl(null);
+      setAnalyzingFile({
+        fileName,
+        kind: 'docx',
+        fileSize: buffer.byteLength,
+      });
       setAnalysisStage('Inspecting Word document sections...');
 
       try {
@@ -265,6 +286,7 @@ export const SidePanelApp: React.FC = () => {
         setStagedDoc({
           kind: 'docx',
           fileName,
+          fileSize: buffer.byteLength,
           inspected,
         });
       } catch (err) {
@@ -277,6 +299,7 @@ export const SidePanelApp: React.FC = () => {
           analysisAbortRef.current = null;
           setIsAnalyzing(false);
           setAnalysisStage('');
+          setAnalyzingFile(null);
         }
       }
     },
@@ -292,6 +315,11 @@ export const SidePanelApp: React.FC = () => {
     setStagedDoc(null);
     setIsAnalyzing(true);
     setPreviewImageUrl(null);
+    setAnalyzingFile({
+      fileName: activeDoc.fileName,
+      kind: activeDoc.kind,
+      fileSize: activeDoc.fileSize,
+    });
 
     try {
       let text: string | undefined;
@@ -358,6 +386,7 @@ export const SidePanelApp: React.FC = () => {
         analysisAbortRef.current = null;
         setIsAnalyzing(false);
         setAnalysisStage('');
+        setAnalyzingFile(null);
       }
     }
   };
@@ -1381,6 +1410,7 @@ export const SidePanelApp: React.FC = () => {
           <LoadingSkeleton
             stageLabel={analysisStage}
             previewImageUrl={previewImageUrl}
+            activeFile={analyzingFile}
             onCancel={handleCancelAnalysis}
           />
         )}
@@ -1411,6 +1441,7 @@ export const SidePanelApp: React.FC = () => {
         {stagedDoc && !isAnalyzing && (
           <DocumentSelectorCard
             fileName={stagedDoc.fileName}
+            fileSize={stagedDoc.fileSize}
             docType={stagedDoc.kind}
             totalPages={
               stagedDoc.kind === 'pdf'
@@ -1554,9 +1585,7 @@ export const SidePanelApp: React.FC = () => {
             !stagedDoc &&
             !showMultiTray ? (
               <div className="surface-card rounded-xl p-6 text-center space-y-3.5">
-                <div className="mx-auto w-11 h-11 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-tint)] flex items-center justify-center text-[var(--accent-ink)]">
-                  <Crop className="w-5 h-5" strokeWidth={1.5} />
-                </div>
+                <IllosUploadArt className="mx-auto" />
                 <div className="space-y-1">
                   <h3 className="text-sm font-medium text-[var(--text-primary)]">
                     Break down an assignment

@@ -1,15 +1,24 @@
 import React from 'react';
-import { Loader2, X } from 'lucide-react';
+import { FileText, Loader2, X } from 'lucide-react';
+import { formatFileSize } from '../utils/formatFileSize';
+
+export interface ActiveFileInfo {
+  fileName: string;
+  kind: 'pdf' | 'docx';
+  fileSize?: number;
+}
 
 interface LoadingSkeletonProps {
   stageLabel: string;
   previewImageUrl?: string | null;
+  activeFile?: ActiveFileInfo | null;
   onCancel?: () => void;
 }
 
 export const LoadingSkeleton: React.FC<LoadingSkeletonProps> = ({
   stageLabel,
   previewImageUrl,
+  activeFile,
   onCancel,
 }) => {
   return (
@@ -41,6 +50,42 @@ export const LoadingSkeleton: React.FC<LoadingSkeletonProps> = ({
           </button>
         )}
       </div>
+
+      {activeFile && (
+        <div className="flex items-center gap-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-page)] p-2.5">
+          <span
+            className={`w-9 h-9 shrink-0 rounded-lg border flex items-center justify-center ${
+              activeFile.kind === 'pdf'
+                ? 'border-[var(--negative-border)] bg-[var(--negative-tint)] text-[var(--negative)]'
+                : 'border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent-ink)]'
+            }`}
+          >
+            <FileText className="w-4 h-4" strokeWidth={1.5} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2">
+              <p
+                className="truncate text-xs font-medium text-[var(--text-primary)]"
+                title={activeFile.fileName}
+              >
+                {activeFile.fileName}
+              </p>
+              <span className="shrink-0 text-xs font-mono tabular text-[var(--text-muted)]">
+                {typeof activeFile.fileSize === 'number'
+                  ? formatFileSize(activeFile.fileSize)
+                  : activeFile.kind.toUpperCase()}
+              </span>
+            </div>
+            <div
+              className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-raised)]"
+              role="progressbar"
+              aria-label={`Processing ${activeFile.fileName}`}
+            >
+              <div className="upload-bar-shimmer h-full w-3/4 rounded-full bg-[var(--accent)]" />
+            </div>
+          </div>
+        </div>
+      )}
 
       {previewImageUrl && (
         <div className="overflow-hidden rounded-lg border border-[var(--border-hairline)] max-h-36 bg-[var(--bg-subtle)]">
