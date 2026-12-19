@@ -872,6 +872,22 @@ export const SidePanelApp: React.FC = () => {
     setAssignments(nextList);
   };
 
+  const handleToggleDashboardSubtask = async (
+    assignmentId: string,
+    subtaskId: string,
+  ) => {
+    const target = assignmentsRef.current.find((a) => a.id === assignmentId);
+    if (!target) return;
+    const updated: Assignment = {
+      ...target,
+      subtasks: target.subtasks.map((s) =>
+        s.id === subtaskId ? { ...s, completed: !s.completed } : s,
+      ),
+      updatedAt: new Date().toISOString(),
+    };
+    await handleUpdateAssignment(updated);
+  };
+
   const handleDeleteAssignment = async (id: string) => {
     const nextList = await deleteAssignment(id);
     setAssignments(nextList);
@@ -1623,6 +1639,9 @@ export const SidePanelApp: React.FC = () => {
                     bufferMultiplier={settings.bufferMultiplier}
                     onSelect={(id) => setSelectedId(id)}
                     onDelete={(id) => void handleDeleteAssignment(id)}
+                    onToggleSubtask={(assignmentId, subtaskId) =>
+                      void handleToggleDashboardSubtask(assignmentId, subtaskId)
+                    }
                   />
                 ))}
               </div>

@@ -6,6 +6,7 @@ interface AnimatedCheckboxProps {
   onToggle: () => void;
   ariaLabel: string;
   size?: 'sm' | 'md';
+  tabIndex?: number;
   className?: string;
 }
 
@@ -18,6 +19,7 @@ export const AnimatedCheckbox: React.FC<AnimatedCheckboxProps> = ({
   onToggle,
   ariaLabel,
   size = 'md',
+  tabIndex,
   className = '',
 }) => {
   const sizeClass = size === 'sm' ? 'w-4 h-4 rounded-[5px]' : 'w-[17px] h-[17px] rounded-[5px]';
@@ -26,6 +28,7 @@ export const AnimatedCheckbox: React.FC<AnimatedCheckboxProps> = ({
     <button
       type="button"
       role="checkbox"
+      tabIndex={tabIndex}
       aria-checked={checked}
       aria-label={ariaLabel}
       onClick={onToggle}
