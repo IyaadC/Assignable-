@@ -1,27 +1,27 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  Calendar,
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  Trash2,
-  X,
-  Check,
-} from 'lucide-react';
+import { Calendar, Check, Clock, Trash2, X } from 'lucide-react';
 import {
   buildIsoFromLocalParts,
   formatReadableDate,
   getLocalDateTimeParts,
   type LocalDateTimeParts,
 } from '../utils/dateUtils';
+import { DeadlineCalendar, type CalendarEvent } from './ui/DeadlineCalendar';
 import { SegmentedTabs } from './ui/SegmentedTabs';
 
 interface DeadlinePickerPopoverProps {
   isoDate: string | null;
   onChange: (nextIsoDate: string | null) => void;
+  events?: CalendarEvent[];
 }
 
-const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const DATE_SHORTCUTS = [
+  { label: 'Today', offset: 0 },
+  { label: 'Tomorrow', offset: 1 },
+  { label: '+3 days', offset: 3 },
+  { label: '+1 week', offset: 7 },
+];
+
 const TIME_PRESETS = [
   { label: '9:00 AM', hour24: 9, minute: 0 },
   { label: '12:00 PM', hour24: 12, minute: 0 },
@@ -32,26 +32,27 @@ const TIME_PRESETS = [
 export const DeadlinePickerPopover: React.FC<DeadlinePickerPopoverProps> = ({
   isoDate,
   onChange,
+  events,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [draft, setDraft] = useState<LocalDateTimeParts>(() =>
     getLocalDateTimeParts(isoDate),
   );
-  const [viewYear, setViewYear] = useState(draft.year);
-  const [viewMonth, setViewMonth] = useState(draft.monthIndex);
+  const [viewMonthDate, setViewMonthDate] = useState<Date>(
+    () => new Date(draft.year, draft.monthIndex, 1),
+  );
 
   useEffect(() => {
     if (!isOpen) return;
     const parts = getLocalDateTimeParts(isoDate);
     setDraft(parts);
-    setViewYear(parts.year);
-    setViewMonth(parts.monthIndex);
+    setViewMonthDate(new Date(parts.year, parts.monthIndex, 1));
   }, [isOpen, isoDate]);
 
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
         setIsOpen(false);
       }
     };
@@ -59,25 +60,10 @@ export const DeadlinePickerPopover: React.FC<DeadlinePickerPopoverProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen]);
 
-  const calendarCells = useMemo(() => {
-    const firstDayWeekday = new Date(viewYear, viewMonth, 1).getDay();
-    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-    const cells: Array<{ day: number | null }> = [];
-
-    for (let i = 0; i < firstDayWeekday; i++) {
-      cells.push({ day: null });
-    }
-    for (let d = 1; d <= daysInMonth; d++) {
-      cells.push({ day: d });
-    }
-    return cells;
-  }, [viewYear, viewMonth]);
-
-  const today = new Date();
-  const monthLabel = new Date(viewYear, viewMonth, 1).toLocaleString(undefined, {
-    month: 'long',
-    year: 'numeric',
-  });
+  const selectedDate = useMemo(
+    () => new Date(draft.year, draft.monthIndex, draft.day),
+    [draft.year, draft.monthIndex, draft.day],
+  );
 
   const hour12 = draft.hour24 % 12 === 0 ? 12 : draft.hour24 % 12;
   const isPm = draft.hour24 >= 12;
@@ -86,6 +72,16 @@ export const DeadlinePickerPopover: React.FC<DeadlinePickerPopoverProps> = ({
     const normalized = nextHour12 % 12;
     const hour24 = nextIsPm ? normalized + 12 : normalized;
     setDraft((prev) => ({ ...prev, hour24 }));
+  };
+
+  const isShortcutActive = (daysOffset: number): boolean => {
+    const target = new Date();
+    target.setDate(target.getDate() + daysOffset);
+    return (
+      draft.year === target.getFullYear() &&
+      draft.monthIndex === target.getMonth() &&
+      draft.day === target.getDate()
+    );
   };
 
   const applyQuickDateOffset = (daysOffset: number) => {
@@ -97,14 +93,7 @@ export const DeadlinePickerPopover: React.FC<DeadlinePickerPopoverProps> = ({
       monthIndex: target.getMonth(),
       day: target.getDate(),
     }));
-    setViewYear(target.getFullYear());
-    setViewMonth(target.getMonth());
-  };
-
-  const stepMonth = (delta: number) => {
-    const d = new Date(viewYear, viewMonth + delta, 1);
-    setViewYear(d.getFullYear());
-    setViewMonth(d.getMonth());
+    setViewMonthDate(new Date(target.getFullYear(), target.getMonth(), 1));
   };
 
   const handleApply = () => {
@@ -122,7 +111,7 @@ export const DeadlinePickerPopover: React.FC<DeadlinePickerPopoverProps> = ({
       <button
         type="button"
         onClick={() => setIsOpen(true)}
-        className="w-full h-9 flex items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] hover:border-[var(--border-strong)] px-3 text-left text-xs transition-colors duration-150 ease-craft group"
+        className="w-full h-9 flex items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] hover:border-[var(--border-strong)] px-3 text-left text-xs transition-colors duration-150 ease-craft group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
       >
         <span className="inline-flex items-center gap-2 min-w-0">
           <Calendar className="w-4 h-4 text-[var(--text-muted)] shrink-0" strokeWidth={1.5} />
@@ -164,109 +153,50 @@ export const DeadlinePickerPopover: React.FC<DeadlinePickerPopoverProps> = ({
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
-                className="w-7 h-7 inline-flex items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-raised)]"
+                className="w-7 h-7 inline-flex items-center justify-center rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-raised)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                 aria-label="Close date picker"
               >
                 <X className="w-4 h-4" strokeWidth={1.5} />
               </button>
             </div>
 
-            <div className="p-3.5 space-y-3.5">
+            <div className="p-3.5 space-y-3">
               {/* Quick Date Shortcuts */}
               <div className="grid grid-cols-4 gap-1.5">
-                {[
-                  { label: 'Today', offset: 0 },
-                  { label: 'Tomorrow', offset: 1 },
-                  { label: '+3 days', offset: 3 },
-                  { label: '+1 week', offset: 7 },
-                ].map((shortcut) => (
-                  <button
-                    key={shortcut.label}
-                    type="button"
-                    onClick={() => applyQuickDateOffset(shortcut.offset)}
-                    className="h-7 px-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-page)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-raised)] text-xs font-medium text-[var(--text-secondary)] transition-colors duration-150 ease-craft"
-                  >
-                    {shortcut.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* Month Navigation */}
-              <div className="flex items-center justify-between px-1">
-                <button
-                  type="button"
-                  onClick={() => stepMonth(-1)}
-                  className="w-8 h-8 inline-flex items-center justify-center rounded-lg hover:bg-[var(--bg-raised)] text-[var(--text-secondary)]"
-                  aria-label="Previous month"
-                >
-                  <ChevronLeft className="w-4 h-4" strokeWidth={1.5} />
-                </button>
-                <span className="text-xs font-medium text-[var(--text-primary)]">
-                  {monthLabel}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => stepMonth(1)}
-                  className="w-8 h-8 inline-flex items-center justify-center rounded-lg hover:bg-[var(--bg-raised)] text-[var(--text-secondary)]"
-                  aria-label="Next month"
-                >
-                  <ChevronRight className="w-4 h-4" strokeWidth={1.5} />
-                </button>
-              </div>
-
-              {/* Calendar Grid */}
-              <div className="space-y-1">
-                <div className="grid grid-cols-7 gap-1 text-center">
-                  {WEEKDAYS.map((wd) => (
-                    <div
-                      key={wd}
-                      className="text-xs text-[var(--text-muted)] py-0.5"
+                {DATE_SHORTCUTS.map((shortcut) => {
+                  const active = isShortcutActive(shortcut.offset);
+                  return (
+                    <button
+                      key={shortcut.label}
+                      type="button"
+                      onClick={() => applyQuickDateOffset(shortcut.offset)}
+                      className={`h-7 px-1 rounded-md border text-xs font-medium transition-colors duration-150 ease-craft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                        active
+                          ? 'border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent-ink)]'
+                          : 'border-[var(--border-hairline)] bg-[var(--bg-page)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-raised)] text-[var(--text-secondary)]'
+                      }`}
                     >
-                      {wd}
-                    </div>
-                  ))}
-                </div>
-                <div className="grid grid-cols-7 gap-1">
-                  {calendarCells.map((cell, idx) => {
-                    if (cell.day === null) {
-                      return <div key={`empty-${idx}`} className="h-8" />;
-                    }
-                    const dayNum = cell.day;
-                    const isSelected =
-                      draft.year === viewYear &&
-                      draft.monthIndex === viewMonth &&
-                      draft.day === dayNum;
-                    const isToday =
-                      today.getFullYear() === viewYear &&
-                      today.getMonth() === viewMonth &&
-                      today.getDate() === dayNum;
-
-                    return (
-                      <button
-                        key={dayNum}
-                        type="button"
-                        onClick={() =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            year: viewYear,
-                            monthIndex: viewMonth,
-                            day: dayNum,
-                          }))
-                        }
-                        className={`h-8 rounded-lg font-mono tabular text-xs transition-colors duration-150 ease-craft ${
-                          isSelected
-                            ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-medium'
-                            : isToday
-                              ? 'border border-[var(--accent-border)] text-[var(--accent-ink)] font-medium hover:bg-[var(--accent-tint)]'
-                              : 'text-[var(--text-primary)] hover:bg-[var(--bg-raised)]'
-                        }`}
-                      >
-                        {dayNum}
-                      </button>
-                    );
-                  })}
-                </div>
+                      {shortcut.label}
+                    </button>
+                  );
+                })}
               </div>
+
+              {/* Keyboard-Navigable Calendar (adapted from 21st.dev id 31350) */}
+              <DeadlineCalendar
+                month={viewMonthDate}
+                onMonthChange={setViewMonthDate}
+                selected={selectedDate}
+                events={events}
+                onSelect={(date) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    year: date.getFullYear(),
+                    monthIndex: date.getMonth(),
+                    day: date.getDate(),
+                  }))
+                }
+              />
 
               {/* Time Selector */}
               <div className="pt-2.5 border-t border-[var(--border-hairline)] space-y-2.5">
@@ -283,7 +213,7 @@ export const DeadlinePickerPopover: React.FC<DeadlinePickerPopoverProps> = ({
                       onChange={(e) =>
                         setHour12AndMeridiem(Number(e.target.value), isPm)
                       }
-                      className="h-8 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] px-2 text-xs font-mono tabular text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                      className="h-8 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] px-2 text-xs font-mono tabular text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                     >
                       {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
                         <option key={h} value={h}>
@@ -301,7 +231,7 @@ export const DeadlinePickerPopover: React.FC<DeadlinePickerPopoverProps> = ({
                           minute: Number(e.target.value),
                         }))
                       }
-                      className="h-8 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] px-2 text-xs font-mono tabular text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+                      className="h-8 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-page)] px-2 text-xs font-mono tabular text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                     >
                       {Array.from({ length: 60 }, (_, m) => m).map((m) => (
                         <option key={m} value={m}>
@@ -344,7 +274,7 @@ export const DeadlinePickerPopover: React.FC<DeadlinePickerPopoverProps> = ({
                             minute: preset.minute,
                           }))
                         }
-                        className={`h-7 rounded-md border font-mono tabular text-[11px] font-medium transition-colors duration-150 ease-craft ${
+                        className={`h-7 rounded-md border font-mono tabular text-xs font-medium transition-colors duration-150 ease-craft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                           active
                             ? 'border-[var(--accent-border)] bg-[var(--accent-tint)] text-[var(--accent-ink)]'
                             : 'border-[var(--border-hairline)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
@@ -363,7 +293,7 @@ export const DeadlinePickerPopover: React.FC<DeadlinePickerPopoverProps> = ({
               <button
                 type="button"
                 onClick={handleClear}
-                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-medium text-[var(--negative)] hover:bg-[var(--negative-tint)] transition-colors duration-150 ease-craft"
+                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-medium text-[var(--negative)] hover:bg-[var(--negative-tint)] transition-colors duration-150 ease-craft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
               >
                 <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
                 Clear
@@ -373,14 +303,14 @@ export const DeadlinePickerPopover: React.FC<DeadlinePickerPopoverProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsOpen(false)}
-                  className="h-8 px-3 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-raised)] transition-colors duration-150 ease-craft"
+                  className="h-8 px-3 rounded-lg text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-raised)] transition-colors duration-150 ease-craft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
                   onClick={handleApply}
-                  className="btn-primary inline-flex items-center gap-1 h-8 px-3.5 rounded-lg text-xs font-medium active:scale-[0.98] transition-colors duration-150 ease-craft"
+                  className="btn-primary inline-flex items-center gap-1 h-8 px-3.5 rounded-lg text-xs font-medium active:scale-[0.98] transition-colors duration-150 ease-craft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                 >
                   <Check className="w-4 h-4" strokeWidth={1.5} />
                   Apply
